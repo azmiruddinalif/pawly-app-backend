@@ -1,0 +1,2002 @@
+generator client {
+  provider        = "prisma-client-js"
+  binaryTargets   = ["native", "linux-musl-openssl-3.0.x"]
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis]
+}
+
+// Conventions: snake_case tables/columns, UUID keys, Timestamptz(3), money in minor units (paisa)
+// with an ISO currency, soft delete via `deleted_at` on user-owned business entities.
+
+// ─── Identity, roles & sessions ──────────────────────────────────────────────
+
+enum UserRole {
+  PET_PARENT
+  VET
+  CLINIC_STAFF
+  SELLER
+  SUPER_ADMIN
+  OPS
+  SUPPORT
+  FINANCE
+  CONTENT
+}
+
+enum Language {
+  EN
+  BN
+}
+
+model User {
+  id                     String             @id @default(uuid()) @db.Uuid
+  /// Stored lowercased; unique. Null for phone-only accounts.
+  email                  String?            @unique
+  emailVerifiedAt        DateTime?          @map("email_verified_at") @db.Timestamptz(3)
+  /// Stored lowercased; unique. Generated for phone, Google and Apple sign-ups.
+  username               String             @unique
+  /// E.164 format.
+  phone                  String?            @unique
+  phoneVerifiedAt        DateTime?          @map("phone_verified_at") @db.Timestamptz(3)
+  /// Null for accounts that only sign in with OTP, Google or Apple.
+  passwordHash           String?            @map("password_hash")
+  googleId               String?            @unique @map("google_id")
+  appleId                String?            @unique @map("apple_id")
+  roles                  UserRole[]         @default([PET_PARENT])
+  displayName            String?            @map("display_name") @db.VarChar(100)
+  avatarUrl              String?            @map("avatar_url") @db.VarChar(500)
+  language               Language           @default(EN)
+  /// ISO 3166-1 alpha-2. Required for veterinary services.
+  country                String?            @db.Char(2)
+  state                  String?            @db.VarChar(100)
+  city                   String?            @db.VarChar(100)
+  area                   String?            @db.VarChar(100)
+  latitude               Float?
+  longitude              Float?
+  /// IANA timezone name; routines and daily views are computed in this zone.
+  timezone               String             @default("UTC") @db.VarChar(64)
+  // Notification preferences
+  pushEnabled            Boolean            @default(true) @map("push_enabled")
+  smsEnabled             Boolean            @default(true) @map("sms_enabled")
+  emailEnabled           Boolean            @default(true) @map("email_enabled")
+  /// Local "HH:mm"; push is held back between start and end (may wrap midnight).
+  quietHoursStart        String?            @map("quiet_hours_start") @db.VarChar(5)
+  quietHoursEnd          String?            @map("quiet_hours_end") @db.VarChar(5)
+  mutedNotificationTypes NotificationType[] @map("muted_notification_types")
+  isSuspended            Boolean            @default(false) @map("is_suspended")
+  deletionRequestedAt    DateTime?          @map("deletion_requested_at") @db.Timestamptz(3)
+  deletedAt              DateTime?          @map("deleted_at") @db.Timestamptz(3)
+  lastSeenAt             DateTime?          @map("last_seen_at") @db.Timestamptz(3)
+  createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships      WorkspaceMember[]
+  sessions         Session[]
+  notifications    Notification[]
+  deviceTokens     DeviceToken[]
+  ownedWorkspaces  Workspace[]       @relation("WorkspaceOwner")
+  vetProfile       VetProfile?
+  clinicMembers    ClinicMember[]
+  sellerMembers    SellerMember[]
+  addresses        Address[]
+  cart             Cart?
+  dataExports      DataExportRequest[]
+  referralCode     ReferralCode?
+
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model Workspace {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// A household: the pets it holds are shared by all members.
+  name        String   @db.VarChar(100)
+  ownerUserId String   @map("owner_user_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner        User              @relation("WorkspaceOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  members      WorkspaceMember[]
+  subscription Subscription?
+  pets         Pet[]
+  routines     Routine[]
+  invites      HouseholdInvite[]
+
+  @@index([ownerUserId])
+  @@map("workspaces")
+}
+
+enum WorkspaceRole {
+  OWNER
+  MEMBER
+}
+
+model WorkspaceMember {
+  workspaceId String        @map("workspace_id") @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  role        WorkspaceRole @default(MEMBER)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_members")
+}
+
+model HouseholdInvite {
+  id              String    @id @default(uuid()) @db.Uuid
+  workspaceId     String    @map("workspace_id") @db.Uuid
+  invitedByUserId String    @map("invited_by_user_id") @db.Uuid
+  /// Email, phone or username of the invitee, as typed.
+  contact         String    @db.VarChar(255)
+  /// Short code shared with the invitee (stored hashed).
+  codeHash        String    @unique @map("code_hash")
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt      DateTime? @map("accepted_at") @db.Timestamptz(3)
+  acceptedByUserId String?  @map("accepted_by_user_id") @db.Uuid
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@map("household_invites")
+}
+
+/// One row per refresh token family member; rotated on every refresh.
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  /// SHA-256 of the opaque refresh token.
+  tokenHash  String    @unique @map("token_hash")
+  /// Household the session acts in (switchable).
+  workspaceId String?  @map("workspace_id") @db.Uuid
+  deviceName String?   @map("device_name") @db.VarChar(100)
+  userAgent  String?   @map("user_agent") @db.VarChar(255)
+  ipAddress  String?   @map("ip_address") @db.VarChar(64)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+enum DataExportStatus {
+  PENDING
+  READY
+  FAILED
+}
+
+model DataExportRequest {
+  id          String           @id @default(uuid()) @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  status      DataExportStatus @default(PENDING)
+  fileId      String?          @map("file_id") @db.Uuid
+  error       String?          @db.VarChar(500)
+  completedAt DateTime?        @map("completed_at") @db.Timestamptz(3)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("data_export_requests")
+}
+
+/// Every admin action and every sensitive change (append-only).
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  actorRoles  UserRole[] @map("actor_roles")
+  action      String   @db.VarChar(100)
+  entityType  String?  @map("entity_type") @db.VarChar(50)
+  entityId    String?  @map("entity_id") @db.VarChar(64)
+  data        Json?
+  ipAddress   String?  @map("ip_address") @db.VarChar(64)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([actorUserId, createdAt])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ─── Files ───────────────────────────────────────────────────────────────────
+
+enum FilePurpose {
+  PET_PHOTO
+  AVATAR
+  ACTIVITY_PHOTO
+  HEALTH_DOCUMENT
+  PRESCRIPTION
+  CONSULT_ATTACHMENT
+  VET_DOCUMENT
+  SELLER_KYC
+  PRODUCT_IMAGE
+  REVIEW_PHOTO
+  SUPPORT_ATTACHMENT
+  CONTENT_IMAGE
+  DATA_EXPORT
+}
+
+enum FileVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum FileStatus {
+  PENDING
+  READY
+  QUARANTINED
+}
+
+model FileObject {
+  id          String         @id @default(uuid()) @db.Uuid
+  ownerUserId String?        @map("owner_user_id") @db.Uuid
+  purpose     FilePurpose
+  visibility  FileVisibility
+  key         String         @unique @db.VarChar(500)
+  contentType String         @map("content_type") @db.VarChar(100)
+  sizeBytes   Int            @map("size_bytes")
+  fileName    String?        @map("file_name") @db.VarChar(255)
+  status      FileStatus     @default(PENDING)
+  scanResult  String?        @map("scan_result") @db.VarChar(255)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt   DateTime?      @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([ownerUserId, purpose])
+  @@map("files")
+}
+
+// ─── Subscriptions & entitlements ────────────────────────────────────────────
+
+enum BillingInterval {
+  MONTH
+  YEAR
+}
+
+enum PlanAudience {
+  PET_PARENT
+  VET
+  CLINIC
+}
+
+model Plan {
+  id          String          @id @default(uuid()) @db.Uuid
+  code        String          @unique @db.VarChar(50)
+  name        String          @db.VarChar(100)
+  description String?         @db.VarChar(500)
+  audience    PlanAudience    @default(PET_PARENT)
+  /// Price in the smallest currency unit (paisa for BDT).
+  priceMinor  Int             @map("price_minor")
+  currency    String          @db.Char(3)
+  interval    BillingInterval
+  features    String[]
+  /// Server-enforced limits, e.g. {"maxPets": 10, "sense": true, "householdMembers": 6, "staffSeats": 3}.
+  entitlements Json           @default("{}")
+  trialDays   Int             @default(0) @map("trial_days")
+  isActive    Boolean         @default(true) @map("is_active")
+  sortOrder   Int             @default(0) @map("sort_order")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+model Subscription {
+  id                String             @id @default(uuid()) @db.Uuid
+  /// Exactly one subscriber: a household, a vet or a clinic.
+  workspaceId       String?            @unique @map("workspace_id") @db.Uuid
+  vetProfileId      String?            @unique @map("vet_profile_id") @db.Uuid
+  clinicId          String?            @unique @map("clinic_id") @db.Uuid
+  planId            String?            @map("plan_id") @db.Uuid
+  status            SubscriptionStatus
+  trialStartedAt    DateTime?          @map("trial_started_at") @db.Timestamptz(3)
+  trialEndsAt       DateTime?          @map("trial_ends_at") @db.Timestamptz(3)
+  currentPeriodStart DateTime?         @map("current_period_start") @db.Timestamptz(3)
+  currentPeriodEnd  DateTime?          @map("current_period_end") @db.Timestamptz(3)
+  /// Paid access continues until this instant after a failed renewal.
+  graceEndsAt       DateTime?          @map("grace_ends_at") @db.Timestamptz(3)
+  cancelAtPeriodEnd Boolean            @default(false) @map("cancel_at_period_end")
+  canceledAt        DateTime?          @map("canceled_at") @db.Timestamptz(3)
+  autoRenew         Boolean            @default(true) @map("auto_renew")
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  workspace  Workspace?  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  vetProfile VetProfile? @relation(fields: [vetProfileId], references: [id], onDelete: Cascade)
+  clinic     Clinic?     @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  plan       Plan?       @relation(fields: [planId], references: [id])
+  invoices   SubscriptionInvoice[]
+
+  @@index([status, currentPeriodEnd])
+  @@map("subscriptions")
+}
+
+model SubscriptionInvoice {
+  id             String   @id @default(uuid()) @db.Uuid
+  subscriptionId String   @map("subscription_id") @db.Uuid
+  planId         String   @map("plan_id") @db.Uuid
+  amountMinor    Int      @map("amount_minor")
+  discountMinor  Int      @default(0) @map("discount_minor")
+  currency       String   @db.Char(3)
+  periodStart    DateTime @map("period_start") @db.Timestamptz(3)
+  periodEnd      DateTime @map("period_end") @db.Timestamptz(3)
+  paymentId      String?  @unique @map("payment_id") @db.Uuid
+  couponCode     String?  @map("coupon_code") @db.VarChar(50)
+  paidAt         DateTime? @map("paid_at") @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId])
+  @@map("subscription_invoices")
+}
+
+// ─── Pets & health ───────────────────────────────────────────────────────────
+
+/// Species reference data.
+model PetCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(50)
+  name      String   @db.VarChar(100)
+  nameBn    String?  @map("name_bn") @db.VarChar(100)
+  emoji     String?  @db.VarChar(16)
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+
+  pets             Pet[]
+  breeds           Breed[]
+  routineTemplates RoutineTemplate[]
+
+  @@map("pet_categories")
+}
+
+model Breed {
+  id         String  @id @default(uuid()) @db.Uuid
+  categoryId String  @map("category_id") @db.Uuid
+  name       String  @db.VarChar(100)
+  sortOrder  Int     @default(0) @map("sort_order")
+  isActive   Boolean @default(true) @map("is_active")
+
+  category PetCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, name])
+  @@map("breeds")
+}
+
+enum PetGender {
+  MALE
+  FEMALE
+  UNKNOWN
+}
+
+model Pet {
+  id             String     @id @default(uuid()) @db.Uuid
+  workspaceId    String     @map("workspace_id") @db.Uuid
+  categoryId     String     @map("category_id") @db.Uuid
+  name           String     @db.VarChar(100)
+  breed          String?    @db.VarChar(100)
+  birthDate      DateTime?  @map("birth_date") @db.Date
+  gender         PetGender?
+  weightKg       Decimal?   @map("weight_kg") @db.Decimal(6, 2)
+  neutered       Boolean?
+  color          String?    @db.VarChar(50)
+  imageUrl       String?    @map("image_url") @db.VarChar(500)
+  healthNote     String?    @map("health_note") @db.VarChar(2000)
+  // Pet passport
+  microchipId    String?    @map("microchip_id") @db.VarChar(50)
+  passportNumber String?    @map("passport_number") @db.VarChar(50)
+  registrationNo String?    @map("registration_no") @db.VarChar(50)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt      DateTime?  @map("deleted_at") @db.Timestamptz(3)
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  category      PetCategory    @relation(fields: [categoryId], references: [id])
+  healthRecords HealthRecord[]
+  routines      Routine[]
+  routineLogs   RoutineLog[]
+  activityLogs  ActivityLog[]
+  weights       WeightEntry[]
+  bookings      Booking[]
+  accessGrants  VetAccessGrant[]
+
+  @@index([workspaceId, deletedAt])
+  @@map("pets")
+}
+
+enum HealthRecordType {
+  VACCINE
+  INJURY
+  DISEASE
+  ALLERGY
+  CONDITION
+  VISIT
+  MEDICATION
+  PRESCRIPTION
+  LAB_RESULT
+  DEWORMING
+  SURGERY
+}
+
+model HealthRecord {
+  id             String           @id @default(uuid()) @db.Uuid
+  workspaceId    String           @map("workspace_id") @db.Uuid
+  petId          String           @map("pet_id") @db.Uuid
+  type           HealthRecordType
+  name           String           @db.VarChar(200)
+  /// Date given / diagnosed / occurred / visited / started.
+  date           DateTime?        @db.Date
+  /// Vaccines and medications: when the next dose is due. Drives due-date alerts.
+  nextDueDate    DateTime?        @map("next_due_date") @db.Date
+  /// Medications: last day of the course.
+  endDate        DateTime?        @map("end_date") @db.Date
+  dosage         String?          @db.VarChar(100)
+  frequency      String?          @db.VarChar(100)
+  vetName        String?          @map("vet_name") @db.VarChar(100)
+  clinicName     String?          @map("clinic_name") @db.VarChar(150)
+  notes          String?          @db.VarChar(2000)
+  /// Ids of private `files` (lab reports, certificates, prescriptions).
+  attachmentIds  String[]         @map("attachment_ids")
+  /// Set when written by a vet during a consultation.
+  vetProfileId   String?          @map("vet_profile_id") @db.Uuid
+  consultationId String?          @map("consultation_id") @db.Uuid
+  createdByUserId String?         @map("created_by_user_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt      DateTime?        @map("deleted_at") @db.Timestamptz(3)
+
+  pet Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@index([petId, type])
+  @@index([workspaceId])
+  @@index([nextDueDate])
+  @@map("health_records")
+}
+
+model WeightEntry {
+  id          String   @id @default(uuid()) @db.Uuid
+  petId       String   @map("pet_id") @db.Uuid
+  weightKg    Decimal  @map("weight_kg") @db.Decimal(6, 2)
+  measuredAt  DateTime @map("measured_at") @db.Timestamptz(3)
+  source      String   @default("manual") @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  pet Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@index([petId, measuredAt])
+  @@map("weight_entries")
+}
+
+/// Consent: a vet or clinic may read a pet's records only while a grant is active.
+model VetAccessGrant {
+  id              String    @id @default(uuid()) @db.Uuid
+  petId           String    @map("pet_id") @db.Uuid
+  vetProfileId    String?   @map("vet_profile_id") @db.Uuid
+  clinicId        String?   @map("clinic_id") @db.Uuid
+  bookingId       String?   @map("booking_id") @db.Uuid
+  grantedByUserId String    @map("granted_by_user_id") @db.Uuid
+  startsAt        DateTime  @default(now()) @map("starts_at") @db.Timestamptz(3)
+  expiresAt       DateTime? @map("expires_at") @db.Timestamptz(3)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  pet Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@index([petId])
+  @@index([vetProfileId])
+  @@index([clinicId])
+  @@map("vet_access_grants")
+}
+
+model MedicalAccessLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  petId       String   @map("pet_id") @db.Uuid
+  actorUserId String   @map("actor_user_id") @db.Uuid
+  grantId     String?  @map("grant_id") @db.Uuid
+  action      String   @db.VarChar(50)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([petId, createdAt])
+  @@map("medical_access_logs")
+}
+
+// ─── Routines, activity & journal ────────────────────────────────────────────
+
+enum RoutineType {
+  FEEDING
+  WALK
+  MEDICATION
+  GROOMING
+  BATH
+  PLAY
+  TRAINING
+  VET_VISIT
+  WATER
+  LITTER
+  WATER_CHANGE
+  SLEEP
+  OTHER
+}
+
+enum RoutineFrequency {
+  ONCE
+  DAILY
+  WEEKLY
+}
+
+model RoutineTemplate {
+  id                    String           @id @default(uuid()) @db.Uuid
+  categoryId            String           @map("category_id") @db.Uuid
+  /// Inclusive age band in months; null = any age.
+  minAgeMonths          Int?             @map("min_age_months")
+  maxAgeMonths          Int?             @map("max_age_months")
+  title                 String           @db.VarChar(100)
+  titleBn               String?          @map("title_bn") @db.VarChar(100)
+  type                  RoutineType
+  emoji                 String?          @db.VarChar(16)
+  frequency             RoutineFrequency
+  daysOfWeek            Int[]            @map("days_of_week")
+  times                 String[]
+  notes                 String?          @db.VarChar(500)
+  sortOrder             Int              @default(0) @map("sort_order")
+  isActive              Boolean          @default(true) @map("is_active")
+
+  category PetCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@index([categoryId])
+  @@map("routine_templates")
+}
+
+model Routine {
+  id                    String           @id @default(uuid()) @db.Uuid
+  workspaceId           String           @map("workspace_id") @db.Uuid
+  petId                 String           @map("pet_id") @db.Uuid
+  createdByUserId       String           @map("created_by_user_id") @db.Uuid
+  templateId            String?          @map("template_id") @db.Uuid
+  title                 String           @db.VarChar(100)
+  type                  RoutineType
+  emoji                 String?          @db.VarChar(16)
+  notes                 String?          @db.VarChar(1000)
+  frequency             RoutineFrequency
+  /// ISO weekdays (1 = Monday … 7 = Sunday); used when frequency = WEEKLY.
+  daysOfWeek            Int[]            @map("days_of_week")
+  /// Local wall-clock times "HH:mm" in `timezone`.
+  times                 String[]
+  timezone              String           @db.VarChar(64)
+  /// Local calendar dates (inclusive) in `timezone`.
+  startDate             DateTime         @map("start_date") @db.Date
+  endDate               DateTime?        @map("end_date") @db.Date
+  remindersEnabled      Boolean          @default(true) @map("reminders_enabled")
+  reminderMinutesBefore Int              @default(0) @map("reminder_minutes_before")
+  isActive              Boolean          @default(true) @map("is_active")
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt             DateTime?        @map("deleted_at") @db.Timestamptz(3)
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  pet       Pet          @relation(fields: [petId], references: [id], onDelete: Cascade)
+  logs      RoutineLog[]
+
+  @@index([workspaceId, deletedAt, isActive])
+  @@index([petId])
+  @@map("routines")
+}
+
+enum RoutineLogStatus {
+  DONE
+  SKIPPED
+}
+
+model RoutineLog {
+  id              String           @id @default(uuid()) @db.Uuid
+  workspaceId     String           @map("workspace_id") @db.Uuid
+  routineId       String           @map("routine_id") @db.Uuid
+  petId           String           @map("pet_id") @db.Uuid
+  loggedByUserId  String           @map("logged_by_user_id") @db.Uuid
+  /// The UTC instant of the occurrence this log resolves.
+  scheduledFor    DateTime         @map("scheduled_for") @db.Timestamptz(3)
+  status          RoutineLogStatus
+  note            String?          @db.VarChar(500)
+  loggedAt        DateTime         @default(now()) @map("logged_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  routine Routine @relation(fields: [routineId], references: [id], onDelete: Cascade)
+  pet     Pet     @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@unique([routineId, scheduledFor])
+  @@index([workspaceId, scheduledFor])
+  @@map("routine_logs")
+}
+
+enum ActivityType {
+  MEAL
+  WATER
+  PEE
+  POTTY
+  LITTER
+  SLEEP
+  PLAY
+  WALK
+  WEIGHT
+  MEDICINE
+  GROOMING
+  WATER_CHANGE
+  SYMPTOM
+  OTHER
+}
+
+/// One-tap journal entry. Accepts client timestamps and idempotency keys for offline sync.
+model ActivityLog {
+  id             String       @id @default(uuid()) @db.Uuid
+  workspaceId    String       @map("workspace_id") @db.Uuid
+  petId          String       @map("pet_id") @db.Uuid
+  loggedByUserId String       @map("logged_by_user_id") @db.Uuid
+  type           ActivityType
+  /// When it happened (client clock).
+  occurredAt     DateTime     @map("occurred_at") @db.Timestamptz(3)
+  /// Sleep, walk or play end time.
+  endedAt        DateTime?    @map("ended_at") @db.Timestamptz(3)
+  quantity       Decimal?     @db.Decimal(10, 2)
+  unit           String?      @db.VarChar(20)
+  note           String?      @db.VarChar(1000)
+  photoUrls      String[]     @map("photo_urls")
+  routineId      String?      @map("routine_id") @db.Uuid
+  /// Client-generated key; replays with the same key return the existing log.
+  idempotencyKey String?      @map("idempotency_key") @db.VarChar(100)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  pet Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, idempotencyKey])
+  @@index([petId, type, occurredAt])
+  @@index([workspaceId, occurredAt])
+  @@map("activity_logs")
+}
+
+// ─── Notifications ───────────────────────────────────────────────────────────
+
+enum NotificationType {
+  ROUTINE_REMINDER
+  ROUTINE_MISSED
+  MISSED_LOG_NUDGE
+  VACCINE_DUE
+  MEDICATION_DUE
+  TRIAL_ENDING
+  SUBSCRIPTION_UPDATE
+  APPOINTMENT_REMINDER
+  BOOKING_UPDATE
+  CONSULT_MESSAGE
+  SENSE_INSIGHT
+  ORDER_UPDATE
+  PAYMENT_UPDATE
+  VERIFICATION_UPDATE
+  HOUSEHOLD_INVITE
+  SUPPORT_REPLY
+  PAYOUT_UPDATE
+  STOCK_ALERT
+  CAMPAIGN
+  GENERAL
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  type      NotificationType
+  title     String           @db.VarChar(200)
+  body      String           @db.VarChar(1000)
+  emoji     String?          @db.VarChar(16)
+  /// Structured context for deep links (petId, routineId, scheduledFor, …).
+  data      Json?
+  /// Prevents the scheduler from creating the same alert twice (also across instances).
+  dedupeKey String           @unique @map("dedupe_key") @db.VarChar(255)
+  pushedAt  DateTime?        @map("pushed_at") @db.Timestamptz(3)
+  readAt    DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+enum DevicePlatform {
+  IOS
+  ANDROID
+  WEB
+}
+
+enum ClientApp {
+  CONSUMER
+  VET
+  SELLER
+  ADMIN
+  WEBSITE
+}
+
+model DeviceToken {
+  id         String         @id @default(uuid()) @db.Uuid
+  userId     String         @map("user_id") @db.Uuid
+  /// Expo push token (ExponentPushToken[…]) or FCM token.
+  token      String         @unique @db.VarChar(512)
+  platform   DevicePlatform
+  app        ClientApp      @default(CONSUMER)
+  lastSeenAt DateTime       @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("device_tokens")
+}
+
+enum MessageChannel {
+  SMS
+  EMAIL
+}
+
+enum OutboundStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+}
+
+/// Outbound SMS and email, with provider delivery reports.
+model OutboundMessage {
+  id                String         @id @default(uuid()) @db.Uuid
+  channel           MessageChannel
+  recipient         String         @db.VarChar(255)
+  purpose           String         @db.VarChar(50)
+  provider          String         @db.VarChar(30)
+  providerMessageId String?        @map("provider_message_id") @db.VarChar(100)
+  status            OutboundStatus @default(QUEUED)
+  error             String?        @db.VarChar(500)
+  segments          Int            @default(1)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([channel, createdAt])
+  @@index([providerMessageId])
+  @@map("outbound_messages")
+}
+
+// ─── Vets, clinics & scheduling ──────────────────────────────────────────────
+
+enum VerificationStatus {
+  SUBMITTED
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+model VetProfile {
+  id                  String             @id @default(uuid()) @db.Uuid
+  userId              String             @unique @map("user_id") @db.Uuid
+  status              VerificationStatus @default(SUBMITTED)
+  /// Bangladesh Veterinary Council registration number.
+  registrationNumber  String             @unique @map("registration_number") @db.VarChar(50)
+  qualification       String             @db.VarChar(200)
+  specialities        String[]
+  /// Species codes the vet treats (DOG, CAT, …).
+  speciesTreated      String[]           @map("species_treated")
+  languages           String[]
+  bio                 String?            @db.VarChar(2000)
+  photoUrl            String?            @map("photo_url") @db.VarChar(500)
+  yearsOfExperience   Int?               @map("years_of_experience")
+  chatFeeMinor        Int?               @map("chat_fee_minor")
+  visitFeeMinor       Int?               @map("visit_fee_minor")
+  currency            String             @default("BDT") @db.Char(3)
+  /// Cal.com or Calendly scheduling link for EXTERNAL bookings.
+  externalBookingUrl  String?            @map("external_booking_url") @db.VarChar(500)
+  documentFileIds     String[]           @map("document_file_ids")
+  rejectionReason     String?            @map("rejection_reason") @db.VarChar(1000)
+  reviewedByUserId    String?            @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt          DateTime?          @map("reviewed_at") @db.Timestamptz(3)
+  ratingAverage       Float              @default(0) @map("rating_average")
+  ratingCount         Int                @default(0) @map("rating_count")
+  isAcceptingBookings Boolean            @default(true) @map("is_accepting_bookings")
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chambers      Chamber[]
+  availability  AvailabilityRule[]
+  leaves        VetLeave[]
+  bookings      Booking[]
+  subscription  Subscription?
+  verificationEvents VerificationEvent[]
+
+  @@index([status])
+  @@map("vet_profiles")
+}
+
+model VerificationEvent {
+  id           String             @id @default(uuid()) @db.Uuid
+  vetProfileId String?            @map("vet_profile_id") @db.Uuid
+  sellerId     String?            @map("seller_id") @db.Uuid
+  clinicId     String?            @map("clinic_id") @db.Uuid
+  status       VerificationStatus
+  reason       String?            @db.VarChar(1000)
+  actorUserId  String?            @map("actor_user_id") @db.Uuid
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vetProfile VetProfile? @relation(fields: [vetProfileId], references: [id], onDelete: Cascade)
+
+  @@index([vetProfileId])
+  @@index([sellerId])
+  @@map("verification_events")
+}
+
+model Clinic {
+  id            String             @id @default(uuid()) @db.Uuid
+  ownerUserId   String             @map("owner_user_id") @db.Uuid
+  name          String             @db.VarChar(150)
+  slug          String             @unique @db.VarChar(160)
+  status        VerificationStatus @default(SUBMITTED)
+  phone         String?            @db.VarChar(20)
+  email         String?            @db.VarChar(255)
+  logoUrl       String?            @map("logo_url") @db.VarChar(500)
+  about         String?            @db.VarChar(2000)
+  tradeLicenseNo String?           @map("trade_license_no") @db.VarChar(100)
+  timezone      String             @default("Asia/Dhaka") @db.VarChar(64)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime?          @map("deleted_at") @db.Timestamptz(3)
+
+  members      ClinicMember[]
+  chambers     Chamber[]
+  subscription Subscription?
+
+  @@map("clinics")
+}
+
+enum ClinicRole {
+  CLINIC_ADMIN
+  VET
+  RECEPTIONIST
+}
+
+model ClinicMember {
+  clinicId  String     @map("clinic_id") @db.Uuid
+  userId    String     @map("user_id") @db.Uuid
+  role      ClinicRole
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([clinicId, userId])
+  @@index([userId])
+  @@map("clinic_members")
+}
+
+/// A place where a vet sees patients (own chamber or a clinic location).
+model Chamber {
+  id           String    @id @default(uuid()) @db.Uuid
+  vetProfileId String?   @map("vet_profile_id") @db.Uuid
+  clinicId     String?   @map("clinic_id") @db.Uuid
+  name         String    @db.VarChar(150)
+  address      String    @db.VarChar(300)
+  area         String?   @db.VarChar(100)
+  city         String    @db.VarChar(100)
+  latitude     Float
+  longitude    Float
+  /// PostGIS point kept in sync with latitude/longitude (written by raw SQL).
+  location     Unsupported("geography(Point,4326)")?
+  phone        String?   @db.VarChar(20)
+  timezone     String    @default("Asia/Dhaka") @db.VarChar(64)
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vetProfile   VetProfile?        @relation(fields: [vetProfileId], references: [id], onDelete: Cascade)
+  clinic       Clinic?            @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  availability AvailabilityRule[]
+
+  @@index([location], type: Gist)
+  @@index([vetProfileId])
+  @@index([clinicId])
+  @@map("chambers")
+}
+
+enum ConsultMode {
+  CHAT
+  CLINIC_VISIT
+  EXTERNAL
+}
+
+/// Weekly repeating block in which a vet takes bookings.
+model AvailabilityRule {
+  id           String      @id @default(uuid()) @db.Uuid
+  vetProfileId String      @map("vet_profile_id") @db.Uuid
+  chamberId    String?     @map("chamber_id") @db.Uuid
+  mode         ConsultMode
+  /// ISO weekday 1 = Monday … 7 = Sunday.
+  dayOfWeek    Int         @map("day_of_week")
+  startTime    String      @map("start_time") @db.VarChar(5)
+  endTime      String      @map("end_time") @db.VarChar(5)
+  slotMinutes  Int         @default(20) @map("slot_minutes")
+  timezone     String      @default("Asia/Dhaka") @db.VarChar(64)
+  isActive     Boolean     @default(true) @map("is_active")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vetProfile VetProfile @relation(fields: [vetProfileId], references: [id], onDelete: Cascade)
+  chamber    Chamber?   @relation(fields: [chamberId], references: [id], onDelete: Cascade)
+
+  @@index([vetProfileId, dayOfWeek])
+  @@map("availability_rules")
+}
+
+model VetLeave {
+  id           String   @id @default(uuid()) @db.Uuid
+  vetProfileId String   @map("vet_profile_id") @db.Uuid
+  startDate    DateTime @map("start_date") @db.Date
+  endDate      DateTime @map("end_date") @db.Date
+  reason       String?  @db.VarChar(300)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vetProfile VetProfile @relation(fields: [vetProfileId], references: [id], onDelete: Cascade)
+
+  @@index([vetProfileId, startDate])
+  @@map("vet_leaves")
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELED
+  NO_SHOW
+  EXPIRED
+}
+
+model Booking {
+  id              String        @id @default(uuid()) @db.Uuid
+  reference       String        @unique @db.VarChar(20)
+  userId          String        @map("user_id") @db.Uuid
+  workspaceId     String        @map("workspace_id") @db.Uuid
+  petId           String        @map("pet_id") @db.Uuid
+  vetProfileId    String        @map("vet_profile_id") @db.Uuid
+  chamberId       String?       @map("chamber_id") @db.Uuid
+  clinicId        String?       @map("clinic_id") @db.Uuid
+  mode            ConsultMode
+  startsAt        DateTime      @map("starts_at") @db.Timestamptz(3)
+  endsAt          DateTime      @map("ends_at") @db.Timestamptz(3)
+  status          BookingStatus
+  feeMinor        Int           @map("fee_minor")
+  discountMinor   Int           @default(0) @map("discount_minor")
+  currency        String        @default("BDT") @db.Char(3)
+  couponCode      String?       @map("coupon_code") @db.VarChar(50)
+  paymentId       String?       @unique @map("payment_id") @db.Uuid
+  reason          String?       @db.VarChar(1000)
+  externalUrl     String?       @map("external_url") @db.VarChar(500)
+  cancelReason    String?       @map("cancel_reason") @db.VarChar(500)
+  canceledByUserId String?      @map("canceled_by_user_id") @db.Uuid
+  canceledAt      DateTime?     @map("canceled_at") @db.Timestamptz(3)
+  rescheduledFromId String?     @map("rescheduled_from_id") @db.Uuid
+  holdExpiresAt   DateTime?     @map("hold_expires_at") @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  pet          Pet           @relation(fields: [petId], references: [id])
+  vetProfile   VetProfile    @relation(fields: [vetProfileId], references: [id])
+  slot         BookingSlot?
+  consultation Consultation?
+
+  @@index([vetProfileId, startsAt])
+  @@index([userId, startsAt])
+  @@index([status, holdExpiresAt])
+  @@map("bookings")
+}
+
+/// Holds a vet's time slot. The unique key makes double booking impossible at the database level;
+/// the row is deleted when the booking is canceled, expires or is rescheduled.
+model BookingSlot {
+  vetProfileId String   @map("vet_profile_id") @db.Uuid
+  startsAt     DateTime @map("starts_at") @db.Timestamptz(3)
+  bookingId    String   @unique @map("booking_id") @db.Uuid
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@id([vetProfileId, startsAt])
+  @@map("booking_slots")
+}
+
+enum ConsultationStatus {
+  SCHEDULED
+  WAITING
+  LIVE
+  ENDED
+}
+
+model Consultation {
+  id               String             @id @default(uuid()) @db.Uuid
+  bookingId        String             @unique @map("booking_id") @db.Uuid
+  status           ConsultationStatus @default(SCHEDULED)
+  parentJoinedAt   DateTime?          @map("parent_joined_at") @db.Timestamptz(3)
+  startedAt        DateTime?          @map("started_at") @db.Timestamptz(3)
+  endedAt          DateTime?          @map("ended_at") @db.Timestamptz(3)
+  summary          String?            @db.VarChar(4000)
+  followUpInDays   Int?               @map("follow_up_in_days")
+  followUpNote     String?            @map("follow_up_note") @db.VarChar(500)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  booking       Booking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  messages      ConsultMessage[]
+  prescriptions Prescription[]
+
+  @@map("consultations")
+}
+
+model ConsultMessage {
+  id              String    @id @default(uuid()) @db.Uuid
+  consultationId  String    @map("consultation_id") @db.Uuid
+  senderUserId    String    @map("sender_user_id") @db.Uuid
+  /// Client id; resending the same id after a reconnect does not duplicate the message.
+  clientMessageId String?   @map("client_message_id") @db.VarChar(100)
+  body            String?   @db.VarChar(4000)
+  attachmentIds   String[]  @map("attachment_ids")
+  isSystem        Boolean   @default(false) @map("is_system")
+  readAt          DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  consultation Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@unique([consultationId, clientMessageId])
+  @@index([consultationId, createdAt])
+  @@map("consult_messages")
+}
+
+model Prescription {
+  id             String   @id @default(uuid()) @db.Uuid
+  consultationId String   @map("consultation_id") @db.Uuid
+  petId          String   @map("pet_id") @db.Uuid
+  vetProfileId   String   @map("vet_profile_id") @db.Uuid
+  diagnosis      String?  @db.VarChar(1000)
+  /// [{ "drug", "dose", "frequency", "durationDays", "instructions" }]
+  items          Json
+  advice         String?  @db.VarChar(2000)
+  pdfFileId      String?  @map("pdf_file_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  consultation Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([petId])
+  @@map("prescriptions")
+}
+
+enum ReviewTarget {
+  VET
+  PRODUCT
+  SELLER
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  HIDDEN
+  FLAGGED
+}
+
+model Review {
+  id           String       @id @default(uuid()) @db.Uuid
+  authorUserId String       @map("author_user_id") @db.Uuid
+  target       ReviewTarget
+  vetProfileId String?      @map("vet_profile_id") @db.Uuid
+  productId    String?      @map("product_id") @db.Uuid
+  sellerId     String?      @map("seller_id") @db.Uuid
+  /// One review per consult …
+  bookingId    String?      @unique @map("booking_id") @db.Uuid
+  /// … or per order item (product), or per order (seller).
+  orderItemId  String?      @unique @map("order_item_id") @db.Uuid
+  orderId      String?      @map("order_id") @db.Uuid
+  rating       Int
+  text         String?      @db.VarChar(2000)
+  photoUrls    String[]     @map("photo_urls")
+  reply        String?      @db.VarChar(2000)
+  repliedAt    DateTime?    @map("replied_at") @db.Timestamptz(3)
+  status       ReviewStatus @default(PUBLISHED)
+  reportCount  Int          @default(0) @map("report_count")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([orderId, sellerId, authorUserId])
+  @@index([vetProfileId, status])
+  @@index([productId, status])
+  @@index([sellerId, status])
+  @@map("reviews")
+}
+
+model ReviewReport {
+  id         String   @id @default(uuid()) @db.Uuid
+  reviewId   String   @map("review_id") @db.Uuid
+  reporterUserId String @map("reporter_user_id") @db.Uuid
+  reason     String   @db.VarChar(500)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([reviewId, reporterUserId])
+  @@map("review_reports")
+}
+
+// ─── Shop & sellers ──────────────────────────────────────────────────────────
+
+model Seller {
+  id                String             @id @default(uuid()) @db.Uuid
+  ownerUserId       String             @map("owner_user_id") @db.Uuid
+  status            VerificationStatus @default(SUBMITTED)
+  storeName         String             @map("store_name") @db.VarChar(150)
+  slug              String             @unique @db.VarChar(160)
+  about             String?            @db.VarChar(2000)
+  logoUrl           String?            @map("logo_url") @db.VarChar(500)
+  phone             String             @db.VarChar(20)
+  email             String?            @db.VarChar(255)
+  pickupAddress     String             @map("pickup_address") @db.VarChar(300)
+  city              String             @db.VarChar(100)
+  /// KYC (AES-256-GCM encrypted at rest).
+  tradeLicenseNoEnc String?            @map("trade_license_no_enc")
+  nidNumberEnc      String?            @map("nid_number_enc")
+  kycFileIds        String[]           @map("kyc_file_ids")
+  payoutMethod      String?            @map("payout_method") @db.VarChar(20)
+  payoutAccountEnc  String?            @map("payout_account_enc")
+  payoutAccountName String?            @map("payout_account_name") @db.VarChar(150)
+  /// Overrides the platform default when set.
+  commissionPercent Decimal?           @map("commission_percent") @db.Decimal(5, 2)
+  rejectionReason   String?            @map("rejection_reason") @db.VarChar(1000)
+  ratingAverage     Float              @default(0) @map("rating_average")
+  ratingCount       Int                @default(0) @map("rating_count")
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  members  SellerMember[]
+  products Product[]
+  orders   Order[]
+
+  @@index([status])
+  @@map("sellers")
+}
+
+enum SellerRole {
+  OWNER
+  MANAGER
+  STAFF
+}
+
+model SellerMember {
+  sellerId  String     @map("seller_id") @db.Uuid
+  userId    String     @map("user_id") @db.Uuid
+  role      SellerRole
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([sellerId, userId])
+  @@index([userId])
+  @@map("seller_members")
+}
+
+model ProductCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  parentId  String?  @map("parent_id") @db.Uuid
+  name      String   @db.VarChar(100)
+  nameBn    String?  @map("name_bn") @db.VarChar(100)
+  slug      String   @unique @db.VarChar(120)
+  imageUrl  String?  @map("image_url") @db.VarChar(500)
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+
+  parent   ProductCategory?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children ProductCategory[] @relation("CategoryTree")
+  products Product[]
+
+  @@map("product_categories")
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+  BLOCKED
+}
+
+model Product {
+  id            String        @id @default(uuid()) @db.Uuid
+  sellerId      String        @map("seller_id") @db.Uuid
+  categoryId    String        @map("category_id") @db.Uuid
+  name          String        @db.VarChar(200)
+  slug          String        @unique @db.VarChar(220)
+  description   String?       @db.VarChar(5000)
+  brand         String?       @db.VarChar(100)
+  /// Species codes the product is for (DOG, CAT, …).
+  speciesTags   String[]      @map("species_tags")
+  /// Optional life stage tags (PUPPY, ADULT, SENIOR, …).
+  tags          String[]
+  imageUrls     String[]      @map("image_urls")
+  status        ProductStatus @default(DRAFT)
+  ratingAverage Float         @default(0) @map("rating_average")
+  ratingCount   Int           @default(0) @map("rating_count")
+  soldCount     Int           @default(0) @map("sold_count")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime?     @map("deleted_at") @db.Timestamptz(3)
+
+  seller   Seller           @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  category ProductCategory  @relation(fields: [categoryId], references: [id])
+  variants ProductVariant[]
+
+  @@index([sellerId, status])
+  @@index([categoryId, status])
+  @@map("products")
+}
+
+model ProductVariant {
+  id                String   @id @default(uuid()) @db.Uuid
+  productId         String   @map("product_id") @db.Uuid
+  sku               String   @unique @db.VarChar(80)
+  name              String   @db.VarChar(100)
+  priceMinor        Int      @map("price_minor")
+  compareAtMinor    Int?     @map("compare_at_minor")
+  currency          String   @default("BDT") @db.Char(3)
+  /// Units on hand, including reserved.
+  stock             Int      @default(0)
+  /// Units held by unpaid checkouts.
+  reserved          Int      @default(0)
+  lowStockThreshold Int      @default(5) @map("low_stock_threshold")
+  weightGrams       Int?     @map("weight_grams")
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("product_variants")
+}
+
+model Address {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  label      String?  @db.VarChar(50)
+  recipient  String   @db.VarChar(100)
+  phone      String   @db.VarChar(20)
+  line1      String   @db.VarChar(300)
+  area       String?  @db.VarChar(100)
+  city       String   @db.VarChar(100)
+  district   String?  @db.VarChar(100)
+  postcode   String?  @db.VarChar(10)
+  latitude   Float?
+  longitude  Float?
+  isDefault  Boolean  @default(false) @map("is_default")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+model Cart {
+  id        String     @id @default(uuid()) @db.Uuid
+  userId    String     @unique @map("user_id") @db.Uuid
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  cartId    String   @map("cart_id") @db.Uuid
+  variantId String   @map("variant_id") @db.Uuid
+  quantity  Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, variantId])
+  @@map("cart_items")
+}
+
+/// One customer checkout; split into one order per seller, paid with one payment.
+model CheckoutGroup {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  totalMinor     Int      @map("total_minor")
+  currency       String   @default("BDT") @db.Char(3)
+  paymentMethod  String   @map("payment_method") @db.VarChar(20)
+  paymentId      String?  @unique @map("payment_id") @db.Uuid
+  couponCode     String?  @map("coupon_code") @db.VarChar(50)
+  idempotencyKey String?  @unique @map("idempotency_key") @db.VarChar(100)
+  reservationExpiresAt DateTime? @map("reservation_expires_at") @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  orders Order[]
+
+  @@index([userId])
+  @@map("checkout_groups")
+}
+
+enum OrderStatus {
+  PLACED
+  PAID
+  ACCEPTED
+  PACKED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  RETURNED
+}
+
+model Order {
+  id               String      @id @default(uuid()) @db.Uuid
+  number           String      @unique @db.VarChar(20)
+  checkoutGroupId  String      @map("checkout_group_id") @db.Uuid
+  userId           String      @map("user_id") @db.Uuid
+  sellerId         String      @map("seller_id") @db.Uuid
+  status           OrderStatus @default(PLACED)
+  /// Cash on delivery orders are confirmed without an online payment.
+  isCashOnDelivery Boolean     @default(false) @map("is_cash_on_delivery")
+  subtotalMinor    Int         @map("subtotal_minor")
+  deliveryFeeMinor Int         @map("delivery_fee_minor")
+  discountMinor    Int         @default(0) @map("discount_minor")
+  totalMinor       Int         @map("total_minor")
+  commissionMinor  Int         @default(0) @map("commission_minor")
+  currency         String      @default("BDT") @db.Char(3)
+  shippingAddress  Json        @map("shipping_address")
+  note             String?     @db.VarChar(500)
+  cancelReason     String?     @map("cancel_reason") @db.VarChar(500)
+  refundedMinor    Int         @default(0) @map("refunded_minor")
+  paidAt           DateTime?   @map("paid_at") @db.Timestamptz(3)
+  deliveredAt      DateTime?   @map("delivered_at") @db.Timestamptz(3)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  checkoutGroup CheckoutGroup @relation(fields: [checkoutGroupId], references: [id], onDelete: Cascade)
+  seller        Seller        @relation(fields: [sellerId], references: [id])
+  items         OrderItem[]
+  events        OrderEvent[]
+  shipment      Shipment?
+
+  @@index([userId, createdAt])
+  @@index([sellerId, status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id             String @id @default(uuid()) @db.Uuid
+  orderId        String @map("order_id") @db.Uuid
+  productId      String @map("product_id") @db.Uuid
+  variantId      String @map("variant_id") @db.Uuid
+  productName    String @map("product_name") @db.VarChar(200)
+  variantName    String @map("variant_name") @db.VarChar(100)
+  imageUrl       String? @map("image_url") @db.VarChar(500)
+  unitPriceMinor Int    @map("unit_price_minor")
+  quantity       Int
+  lineTotalMinor Int    @map("line_total_minor")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model OrderEvent {
+  id          String      @id @default(uuid()) @db.Uuid
+  orderId     String      @map("order_id") @db.Uuid
+  status      OrderStatus
+  note        String?     @db.VarChar(500)
+  actorUserId String?     @map("actor_user_id") @db.Uuid
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_events")
+}
+
+enum ShipmentStatus {
+  CREATED
+  PICKUP_REQUESTED
+  PICKED_UP
+  IN_TRANSIT
+  DELIVERED
+  RETURNED
+  CANCELLED
+  FAILED
+}
+
+model Shipment {
+  id             String         @id @default(uuid()) @db.Uuid
+  orderId        String         @unique @map("order_id") @db.Uuid
+  provider       String         @db.VarChar(30)
+  consignmentId  String?        @map("consignment_id") @db.VarChar(100)
+  trackingCode   String?        @map("tracking_code") @db.VarChar(100)
+  status         ShipmentStatus @default(CREATED)
+  feeMinor       Int?           @map("fee_minor")
+  codAmountMinor Int            @default(0) @map("cod_amount_minor")
+  codCollected   Boolean        @default(false) @map("cod_collected")
+  events         Json           @default("[]")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([provider, consignmentId])
+  @@map("shipments")
+}
+
+// ─── Payments, ledger & payouts ──────────────────────────────────────────────
+
+enum PaymentProvider {
+  BKASH
+  NAGAD
+  SSLCOMMERZ
+  CASH_ON_DELIVERY
+  MOCK
+}
+
+enum PaymentPurpose {
+  BOOKING
+  ORDER
+  SUBSCRIPTION
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+model Payment {
+  id              String          @id @default(uuid()) @db.Uuid
+  userId          String          @map("user_id") @db.Uuid
+  purpose         PaymentPurpose
+  /// Booking id, checkout group id or subscription invoice id.
+  referenceId     String          @map("reference_id") @db.Uuid
+  provider        PaymentProvider
+  status          PaymentStatus   @default(PENDING)
+  amountMinor     Int             @map("amount_minor")
+  refundedMinor   Int             @default(0) @map("refunded_minor")
+  currency        String          @default("BDT") @db.Char(3)
+  /// Provider's payment / transaction id.
+  providerRef     String?         @map("provider_ref") @db.VarChar(150)
+  providerTrxId   String?         @map("provider_trx_id") @db.VarChar(150)
+  checkoutUrl     String?         @map("checkout_url") @db.VarChar(1000)
+  idempotencyKey  String          @unique @map("idempotency_key") @db.VarChar(150)
+  failureReason   String?         @map("failure_reason") @db.VarChar(500)
+  succeededAt     DateTime?       @map("succeeded_at") @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  refunds Refund[]
+  events  PaymentEvent[]
+
+  @@index([purpose, referenceId])
+  @@index([provider, providerRef])
+  @@index([userId, createdAt])
+  @@map("payments")
+}
+
+/// Every provider callback, verified or not (raw audit trail; dedupes retries).
+model PaymentEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  paymentId  String?  @map("payment_id") @db.Uuid
+  provider   PaymentProvider
+  eventKey   String   @unique @map("event_key") @db.VarChar(200)
+  verified   Boolean
+  payload    Json
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  payment Payment? @relation(fields: [paymentId], references: [id])
+
+  @@index([paymentId])
+  @@map("payment_events")
+}
+
+enum RefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model Refund {
+  id            String       @id @default(uuid()) @db.Uuid
+  paymentId     String       @map("payment_id") @db.Uuid
+  amountMinor   Int          @map("amount_minor")
+  reason        String?      @db.VarChar(500)
+  status        RefundStatus @default(PENDING)
+  providerRef   String?      @map("provider_ref") @db.VarChar(150)
+  requestedByUserId String?  @map("requested_by_user_id") @db.Uuid
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  payment Payment @relation(fields: [paymentId], references: [id])
+
+  @@index([paymentId])
+  @@map("refunds")
+}
+
+enum LedgerAccountType {
+  ASSET
+  LIABILITY
+  REVENUE
+  EXPENSE
+}
+
+/// Double-entry ledger. Codes: "platform:cash:<provider>", "platform:revenue:commission",
+/// "platform:revenue:subscriptions", "vet:<id>:payable", "seller:<id>:payable", "platform:discounts".
+model LedgerAccount {
+  id        String            @id @default(uuid()) @db.Uuid
+  code      String            @unique @db.VarChar(120)
+  name      String            @db.VarChar(150)
+  type      LedgerAccountType
+  currency  String            @default("BDT") @db.Char(3)
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  entries LedgerEntry[]
+
+  @@map("ledger_accounts")
+}
+
+model LedgerTransaction {
+  id            String   @id @default(uuid()) @db.Uuid
+  kind          String   @db.VarChar(50)
+  referenceType String   @map("reference_type") @db.VarChar(50)
+  referenceId   String   @map("reference_id") @db.VarChar(64)
+  /// Makes posting idempotent (one capture per payment, one refund per refund id …).
+  idempotencyKey String  @unique @map("idempotency_key") @db.VarChar(150)
+  memo          String?  @db.VarChar(500)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  entries LedgerEntry[]
+
+  @@index([referenceType, referenceId])
+  @@map("ledger_transactions")
+}
+
+model LedgerEntry {
+  id            String   @id @default(uuid()) @db.Uuid
+  transactionId String   @map("transaction_id") @db.Uuid
+  accountId     String   @map("account_id") @db.Uuid
+  debitMinor    Int      @default(0) @map("debit_minor")
+  creditMinor   Int      @default(0) @map("credit_minor")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  transaction LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  account     LedgerAccount     @relation(fields: [accountId], references: [id])
+
+  @@index([accountId, createdAt])
+  @@map("ledger_entries")
+}
+
+enum PayeeType {
+  VET
+  SELLER
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  PAID
+  FAILED
+}
+
+model Payout {
+  id           String       @id @default(uuid()) @db.Uuid
+  payeeType    PayeeType    @map("payee_type")
+  payeeId      String       @map("payee_id") @db.Uuid
+  amountMinor  Int          @map("amount_minor")
+  currency     String       @default("BDT") @db.Char(3)
+  periodStart  DateTime     @map("period_start") @db.Timestamptz(3)
+  periodEnd    DateTime     @map("period_end") @db.Timestamptz(3)
+  status       PayoutStatus @default(PENDING)
+  method       String?      @db.VarChar(20)
+  reference    String?      @db.VarChar(150)
+  note         String?      @db.VarChar(500)
+  paidAt       DateTime?    @map("paid_at") @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([payeeType, payeeId, periodEnd])
+  @@index([status])
+  @@map("payouts")
+}
+
+// ─── Promotions & referrals ──────────────────────────────────────────────────
+
+enum CouponScope {
+  PLATFORM
+  SELLER
+}
+
+enum CouponAppliesTo {
+  ANY
+  ORDER
+  BOOKING
+  SUBSCRIPTION
+}
+
+enum DiscountType {
+  PERCENT
+  AMOUNT
+}
+
+model Coupon {
+  id               String          @id @default(uuid()) @db.Uuid
+  code             String          @unique @db.VarChar(50)
+  description      String?         @db.VarChar(300)
+  scope            CouponScope
+  sellerId         String?         @map("seller_id") @db.Uuid
+  appliesTo        CouponAppliesTo @default(ANY) @map("applies_to")
+  discountType     DiscountType    @map("discount_type")
+  /// Percent (1-100) or amount in minor units.
+  value            Int
+  maxDiscountMinor Int?            @map("max_discount_minor")
+  minOrderMinor    Int             @default(0) @map("min_order_minor")
+  startsAt         DateTime?       @map("starts_at") @db.Timestamptz(3)
+  endsAt           DateTime?       @map("ends_at") @db.Timestamptz(3)
+  usageLimit       Int?            @map("usage_limit")
+  perUserLimit     Int             @default(1) @map("per_user_limit")
+  usedCount        Int             @default(0) @map("used_count")
+  isActive         Boolean         @default(true) @map("is_active")
+  createdByUserId  String?         @map("created_by_user_id") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  redemptions CouponRedemption[]
+
+  @@index([sellerId])
+  @@map("coupons")
+}
+
+model CouponRedemption {
+  id            String   @id @default(uuid()) @db.Uuid
+  couponId      String   @map("coupon_id") @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  referenceType String   @map("reference_type") @db.VarChar(30)
+  referenceId   String   @map("reference_id") @db.Uuid
+  discountMinor Int      @map("discount_minor")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+
+  @@unique([couponId, referenceType, referenceId])
+  @@index([couponId, userId])
+  @@map("coupon_redemptions")
+}
+
+model ReferralCode {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  code      String   @unique @db.VarChar(20)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("referral_codes")
+}
+
+enum ReferralStatus {
+  PENDING
+  QUALIFIED
+  REWARDED
+  REJECTED
+}
+
+model Referral {
+  id             String         @id @default(uuid()) @db.Uuid
+  referrerUserId String         @map("referrer_user_id") @db.Uuid
+  referredUserId String         @unique @map("referred_user_id") @db.Uuid
+  code           String         @db.VarChar(20)
+  status         ReferralStatus @default(PENDING)
+  rejectReason   String?        @map("reject_reason") @db.VarChar(200)
+  signupIp       String?        @map("signup_ip") @db.VarChar(64)
+  qualifiedAt    DateTime?      @map("qualified_at") @db.Timestamptz(3)
+  rewardedAt     DateTime?      @map("rewarded_at") @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([referrerUserId])
+  @@map("referrals")
+}
+
+// ─── Content, leads, support ─────────────────────────────────────────────────
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+/// Website and app content blocks addressed by key (e.g. "home.hero", "onboarding.learn-more").
+model ContentBlock {
+  id        String        @id @default(uuid()) @db.Uuid
+  key       String        @db.VarChar(100)
+  language  Language      @default(EN)
+  title     String?       @db.VarChar(200)
+  body      Json
+  status    ContentStatus @default(PUBLISHED)
+  updatedByUserId String? @map("updated_by_user_id") @db.Uuid
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([key, language])
+  @@map("content_blocks")
+}
+
+model FaqItem {
+  id        String        @id @default(uuid()) @db.Uuid
+  app       ClientApp     @default(WEBSITE)
+  language  Language      @default(EN)
+  category  String?       @db.VarChar(50)
+  question  String        @db.VarChar(300)
+  answer    String        @db.VarChar(4000)
+  sortOrder Int           @default(0) @map("sort_order")
+  status    ContentStatus @default(PUBLISHED)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([app, language, status])
+  @@map("faq_items")
+}
+
+model BlogPost {
+  id           String        @id @default(uuid()) @db.Uuid
+  slug         String        @unique @db.VarChar(200)
+  language     Language      @default(EN)
+  title        String        @db.VarChar(200)
+  excerpt      String?       @db.VarChar(500)
+  body         String
+  coverUrl     String?       @map("cover_url") @db.VarChar(500)
+  tags         String[]
+  status       ContentStatus @default(DRAFT)
+  authorUserId String?       @map("author_user_id") @db.Uuid
+  publishedAt  DateTime?     @map("published_at") @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, publishedAt])
+  @@map("blog_posts")
+}
+
+model Banner {
+  id        String    @id @default(uuid()) @db.Uuid
+  app       ClientApp @default(CONSUMER)
+  placement String    @db.VarChar(50)
+  title     String    @db.VarChar(150)
+  imageUrl  String    @map("image_url") @db.VarChar(500)
+  linkUrl   String?   @map("link_url") @db.VarChar(500)
+  startsAt  DateTime? @map("starts_at") @db.Timestamptz(3)
+  endsAt    DateTime? @map("ends_at") @db.Timestamptz(3)
+  sortOrder Int       @default(0) @map("sort_order")
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([app, placement])
+  @@map("banners")
+}
+
+enum LeadType {
+  WAITLIST
+  VET
+  CLINIC
+  SELLER
+  CONTACT
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  CONVERTED
+  CLOSED
+}
+
+model Lead {
+  id        String     @id @default(uuid()) @db.Uuid
+  type      LeadType
+  name      String?    @db.VarChar(150)
+  email     String?    @db.VarChar(255)
+  phone     String?    @db.VarChar(20)
+  city      String?    @db.VarChar(100)
+  message   String?    @db.VarChar(2000)
+  data      Json?
+  source    String?    @db.VarChar(100)
+  status    LeadStatus @default(NEW)
+  ipAddress String?    @map("ip_address") @db.VarChar(64)
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([type, status])
+  @@map("leads")
+}
+
+model HelpArticle {
+  id        String        @id @default(uuid()) @db.Uuid
+  slug      String        @unique @db.VarChar(200)
+  app       ClientApp     @default(CONSUMER)
+  language  Language      @default(EN)
+  category  String        @db.VarChar(50)
+  title     String        @db.VarChar(200)
+  body      String
+  sortOrder Int           @default(0) @map("sort_order")
+  status    ContentStatus @default(PUBLISHED)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([app, language, status])
+  @@map("help_articles")
+}
+
+enum TicketStatus {
+  OPEN
+  PENDING
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+model SupportTicket {
+  id             String         @id @default(uuid()) @db.Uuid
+  number         String         @unique @db.VarChar(20)
+  userId         String?        @map("user_id") @db.Uuid
+  email          String?        @db.VarChar(255)
+  app            ClientApp
+  category       String         @db.VarChar(50)
+  subject        String         @db.VarChar(200)
+  status         TicketStatus   @default(OPEN)
+  priority       TicketPriority @default(NORMAL)
+  assigneeUserId String?        @map("assignee_user_id") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  messages SupportMessage[]
+
+  @@index([status, priority])
+  @@index([userId])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id            String   @id @default(uuid()) @db.Uuid
+  ticketId      String   @map("ticket_id") @db.Uuid
+  authorUserId  String?  @map("author_user_id") @db.Uuid
+  isStaff       Boolean  @default(false) @map("is_staff")
+  body          String   @db.VarChar(5000)
+  attachmentIds String[] @map("attachment_ids")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
+}
+
+// ─── App config, analytics ───────────────────────────────────────────────────
+
+model FeatureFlag {
+  id          String    @id @default(uuid()) @db.Uuid
+  key         String    @unique @db.VarChar(100)
+  description String?   @db.VarChar(300)
+  enabled     Boolean   @default(false)
+  /// Optional targeting: apps (["CONSUMER"]), percentage rollout (0-100), user ids.
+  apps        ClientApp[]
+  rolloutPercent Int    @default(100) @map("rollout_percent")
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("feature_flags")
+}
+
+model AppVersionPolicy {
+  id            String         @id @default(uuid()) @db.Uuid
+  app           ClientApp
+  platform      DevicePlatform
+  minVersion    String         @map("min_version") @db.VarChar(20)
+  latestVersion String         @map("latest_version") @db.VarChar(20)
+  storeUrl      String?        @map("store_url") @db.VarChar(500)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([app, platform])
+  @@map("app_version_policies")
+}
+
+/// Free-form system settings (maintenance mode, commission rates, delivery fees …).
+model SystemSetting {
+  key       String   @id @db.VarChar(100)
+  value     Json
+  updatedByUserId String? @map("updated_by_user_id") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("system_settings")
+}
+
+// ─── Sense (rule-based assistant) ────────────────────────────────────────────
+
+enum SenseRole {
+  USER
+  SENSE
+}
+
+/// Ask Sense chat history (per user, optionally about one pet).
+model SenseMessage {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  petId     String?   @map("pet_id") @db.Uuid
+  role      SenseRole
+  body      String    @db.VarChar(4000)
+  /// Matched topic or safety flag, e.g. "feeding", "emergency".
+  topic     String?   @db.VarChar(50)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@map("sense_messages")
+}
+
+model AnalyticsEvent {
+  id          String     @id @default(uuid()) @db.Uuid
+  name        String     @db.VarChar(100)
+  userId      String?    @map("user_id") @db.Uuid
+  anonymousId String?    @map("anonymous_id") @db.VarChar(100)
+  app         ClientApp
+  platform    String?    @db.VarChar(20)
+  appVersion  String?    @map("app_version") @db.VarChar(20)
+  properties  Json?
+  occurredAt  DateTime   @map("occurred_at") @db.Timestamptz(3)
+  receivedAt  DateTime   @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@index([name, occurredAt])
+  @@index([userId, occurredAt])
+  @@map("analytics_events")
+}
+
+model DailyMetric {
+  id        String   @id @default(uuid()) @db.Uuid
+  date      DateTime @db.Date
+  metric    String   @db.VarChar(100)
+  /// "" for the total; otherwise a breakdown value (e.g. app name).
+  dimension String   @default("") @db.VarChar(100)
+  value     Float
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([date, metric, dimension])
+  @@map("daily_metrics")
+}
