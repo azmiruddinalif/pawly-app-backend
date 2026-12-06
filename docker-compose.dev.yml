@@ -1,0 +1,12 @@
+services:
+  app:
+    build:
+      target: development
+    image: pawly-app-backend:dev
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./src:/app/src
+      - ./prisma:/app/prisma
+      - uploads-data:/app/uploads
+    restart: 'no'
