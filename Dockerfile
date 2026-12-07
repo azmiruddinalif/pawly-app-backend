@@ -37,3 +37,14 @@ RUN mkdir -p /app/uploads && chown node:node /app/uploads
 USER node
 EXPOSE 3000
 CMD ["node", "dist/main.js"]
+
+# Render (render.yaml): the last stage is the one Render builds. Same runtime as `production`,
+# plus the Prisma CLI so pending migrations are applied before the API starts
+# (the free plan has no pre-deploy command). Compose always names its target, so it is unaffected.
+FROM production AS render
+USER root
+COPY --chown=node:node prisma ./prisma
+RUN npm install --no-save --no-audit --no-fund prisma@6.19.3 && npm cache clean --force \
+  && chown -R node:node /app/node_modules
+USER node
+CMD ["sh", "-c", "npx prisma migrate deploy && exec node dist/main.js"]

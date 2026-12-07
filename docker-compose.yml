@@ -61,7 +61,9 @@ services:
 
   postgres:
     container_name: pawly-app-backend-postgres
-    image: postgis/postgis:17-3.5-alpine
+    build:
+      context: ./docker/postgres
+    image: pawly-postgres:17
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
@@ -70,30 +72,22 @@ services:
       - '127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432'
     volumes:
       - postgres-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
-      interval: 5s
-      timeout: 5s
-      retries: 10
     restart: unless-stopped
     networks:
       - backend
 
   redis:
     container_name: pawly-app-backend-redis
-    image: redis:7-alpine
+    build:
+      context: ./docker/redis
+    image: pawly-redis:7
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
-    command: ['sh', '-c', 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
     ports:
       - '127.0.0.1:${REDIS_HOST_PORT:-6379}:6379'
     volumes:
       - redis-data:/data
-    healthcheck:
-      test: ['CMD-SHELL', 'redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG']
-      interval: 5s
-      timeout: 3s
-      retries: 10
+    # Config, password check and healthcheck are defined in docker/redis/.
     restart: unless-stopped
     networks:
       - backend
