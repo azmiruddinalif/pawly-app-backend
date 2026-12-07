@@ -478,6 +478,10 @@ function crossFieldErrors(environment: EnvironmentVariables): string[] {
 export type AppConfigService = ConfigService<EnvironmentVariables, true>;
 
 export function validateEnvironment(config: Record<string, unknown>): EnvironmentVariables {
+  // On Render the service's public URL is injected as RENDER_EXTERNAL_URL.
+  if (!config.PUBLIC_BASE_URL && typeof config.RENDER_EXTERNAL_URL === 'string') {
+    config = { ...config, PUBLIC_BASE_URL: config.RENDER_EXTERNAL_URL };
+  }
   const environment = plainToInstance(EnvironmentVariables, config, {
     enableImplicitConversion: true,
     exposeDefaultValues: true,

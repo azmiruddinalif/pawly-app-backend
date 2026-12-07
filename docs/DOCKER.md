@@ -8,8 +8,19 @@ Compose project name: `pawly-app-backend`.
 |---|---|---|---|
 | `app` | `pawly-app-backend` | built (`production` target) | NestJS API, runs as non-root `node` user |
 | `migrate` | `pawly-app-backend-migrate` | built (`build` target) | One-shot `prisma migrate deploy` before the API starts |
-| `postgres` | `pawly-app-backend-postgres` | `postgres:17-alpine` | Database, volume `postgres-data` |
-| `redis` | `pawly-app-backend-redis` | `redis:7-alpine` | Cache/queues, AOF persistence, volume `redis-data`, password required |
+| `postgres` | `pawly-app-backend-postgres` | `pawly-postgres:17`, built from [`docker/postgres/Dockerfile`](../docker/postgres/Dockerfile) | PostgreSQL 17 + PostGIS, volume `postgres-data` |
+| `redis` | `pawly-app-backend-redis` | `pawly-redis:7`, built from [`docker/redis/Dockerfile`](../docker/redis/Dockerfile) | Cache/queues, AOF persistence, `noeviction`, volume `redis-data`, password required |
+
+### Database and Redis images
+
+- `docker/postgres/`: based on `postgis/postgis:17-3.5-alpine`. Scripts in `initdb/` run once on an
+  empty volume (enables PostGIS). The health check (`pg_isready`) is in the Dockerfile.
+- `docker/redis/`: based on `redis:7-alpine`. Settings live in `redis.conf` (append-only file,
+  `maxmemory-policy noeviction` as BullMQ requires). `entrypoint.sh` refuses to start without
+  `REDIS_PASSWORD`. The health check (authenticated `PING`) is in the Dockerfile.
+
+Rebuild after changing them: `docker compose build postgres redis && docker compose up -d postgres redis`.
+Data volumes are kept across rebuilds.
 
 Startup order: `postgres` and `redis` healthy, then `migrate` completes successfully, then `app` starts.
 All services share the internal `backend` network. PostgreSQL and Redis are published only on

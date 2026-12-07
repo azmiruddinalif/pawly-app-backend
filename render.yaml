@@ -1,0 +1,71 @@
+# Render Blueprint: API (Docker), PostgreSQL and Key Value (Redis), all in Singapore.
+# Secrets marked generateValue are created by Render; nothing secret is stored in this file.
+# Free-plan limits: the web service sleeps after ~15 min without traffic (background jobs pause
+# until the next request), uploads live on the container disk and are lost on redeploy, and a
+# free Postgres database expires after 30 days unless upgraded.
+
+services:
+  - type: web
+    name: pawly-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health/live
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pawly-db
+          property: connectionString
+      - key: REDIS_HOST
+        fromService:
+          type: keyvalue
+          name: pawly-redis
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          type: keyvalue
+          name: pawly-redis
+          property: port
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: DATA_ENCRYPTION_KEY
+        generateValue: true
+      - key: SMS_WEBHOOK_TOKEN
+        generateValue: true
+      - key: DELIVERY_WEBHOOK_TOKEN
+        generateValue: true
+      - key: METRICS_TOKEN
+        generateValue: true
+      - key: SWAGGER_ENABLED
+        value: 'true'
+      - key: TRUST_PROXY_HOPS
+        value: '1'
+      - key: PAYMENT_MOCK_ENABLED
+        value: 'false'
+      - key: LOG_LEVEL
+        value: info
+      - key: UPLOAD_DIR
+        value: /app/uploads
+
+  - type: keyvalue
+    name: pawly-redis
+    plan: free
+    region: singapore
+    # BullMQ needs keys never to be evicted.
+    maxmemoryPolicy: noeviction
+    # Reachable only from services in this Render account.
+    ipAllowList: []
+
+databases:
+  - name: pawly-db
+    plan: free
+    region: singapore
+    databaseName: pawly
+    user: pawly
+    postgresMajorVersion: '17'
+    ipAllowList: []
