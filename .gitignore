@@ -13,3 +13,7 @@ coverage/
 
 # Uploaded files (local storage)
 uploads/
+
+# Integration test scratch files
+tmp/
+openapi*.json

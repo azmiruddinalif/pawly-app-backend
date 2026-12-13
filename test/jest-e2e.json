@@ -13,5 +13,8 @@
   ],
   "transform": {
     "^.+\\.ts$": "ts-jest"
+  },
+  "moduleNameMapper": {
+    "^pdfkit$": "<rootDir>/support/pdfkit.stub.ts"
   }
 }

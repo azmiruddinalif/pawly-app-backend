@@ -1,0 +1,27 @@
+{
+  "moduleFileExtensions": [
+    "js",
+    "json",
+    "ts"
+  ],
+  "rootDir": "../..",
+  "roots": [
+    "<rootDir>/test/integration"
+  ],
+  "testEnvironment": "node",
+  "testRegex": "\\.int-spec\\.ts$",
+  "globalSetup": "<rootDir>/test/integration/global-setup.ts",
+  "globalTeardown": "<rootDir>/test/integration/global-teardown.ts",
+  "setupFiles": [
+    "reflect-metadata",
+    "<rootDir>/test/integration/setup-env.ts"
+  ],
+  "transform": {
+    "^.+\\.ts$": "ts-jest"
+  },
+  "testTimeout": 30000,
+  "maxWorkers": 1,
+  "moduleNameMapper": {
+    "^pdfkit$": "<rootDir>/test/support/pdfkit.stub.ts"
+  }
+}

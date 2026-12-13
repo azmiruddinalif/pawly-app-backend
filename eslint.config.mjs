@@ -25,9 +25,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.spec.ts', 'test/**/*.ts'],
+    files: ['**/*.spec.ts', 'test/**/*.ts', 'src/testing/**/*.ts'],
     rules: {
       '@typescript-eslint/unbound-method': 'off',
+      // jest.Mock call arguments and expect.any() matchers are typed `any`.
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+      '@typescript-eslint/no-unsafe-member-access': 'off',
     },
   },
 );
