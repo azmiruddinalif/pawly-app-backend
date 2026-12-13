@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   Controller,
   Get,
@@ -14,6 +16,22 @@ import { AppException } from '../../common/exceptions/app.exception';
 import { ApiEnvelopedResponse, ApiErrorResponse } from '../../common/swagger/api-responses';
 import { DependencyHealthIndicator } from './dependency.health';
 import { LivenessDto, ReadinessDto } from './health.dto';
+
+/** Identifies the running build; read once at start-up. */
+const BUILD = {
+  version: process.env.npm_package_version ?? readPackageVersion(),
+  commit: process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || null,
+};
+
+function readPackageVersion(): string {
+  try {
+    return (
+      JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as { version: string }
+    ).version;
+  } catch {
+    return 'unknown';
+  }
+}
 
 @ApiTags('Health')
 @Public()
@@ -37,7 +55,7 @@ export class HealthController {
     message: 'Service is alive',
   })
   liveness(): LivenessDto {
-    return { status: 'ok' };
+    return { status: 'ok', version: BUILD.version, commit: BUILD.commit };
   }
 
   @Get('ready')

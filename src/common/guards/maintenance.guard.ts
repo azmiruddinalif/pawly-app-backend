@@ -25,10 +25,11 @@ export class MaintenanceGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (context.getType() !== 'http') return true;
+    const request = context.switchToHttp().getRequest<Request & { user?: AuthUser }>();
+    // Checked before reading settings: health probes must not depend on the database.
+    if (ALLOWED.some((pattern) => pattern.test(request.path))) return true;
     const maintenance = await this.settings.get('maintenance');
     if (!maintenance.enabled) return true;
-    const request = context.switchToHttp().getRequest<Request & { user?: AuthUser }>();
-    if (ALLOWED.some((pattern) => pattern.test(request.path))) return true;
     if (request.user?.roles.some((role) => ADMIN_ROLES.includes(role))) return true;
     throw new AppException(
       HttpStatus.SERVICE_UNAVAILABLE,
