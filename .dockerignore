@@ -11,3 +11,4 @@ docker-compose*.yml
 Dockerfile
 .dockerignore
 uploads
+uploads-private

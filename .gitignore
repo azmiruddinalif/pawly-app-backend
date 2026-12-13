@@ -13,6 +13,7 @@ coverage/
 
 # Uploaded files (local storage)
 uploads/
+uploads-private/
 
 # Integration test scratch files
 tmp/

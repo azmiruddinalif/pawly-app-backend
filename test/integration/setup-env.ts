@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { ENV_FILE } from './support/constants';
 
@@ -7,7 +8,8 @@ Object.assign(process.env, services);
 process.env.NODE_ENV = 'test';
 process.env.LOG_LEVEL = 'silent';
 process.env.SWAGGER_ENABLED = 'false';
-process.env.JWT_ACCESS_SECRET = 'integration-secret-that-is-at-least-32-characters';
+// Fresh per run: tokens are only ever signed and verified inside this test process.
+process.env.JWT_ACCESS_SECRET = randomBytes(32).toString('hex');
 process.env.DATA_ENCRYPTION_KEY = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 process.env.PUBLIC_BASE_URL = 'http://localhost:3000';
 process.env.PAYMENT_MOCK_ENABLED = 'true';
