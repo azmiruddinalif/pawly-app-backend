@@ -106,6 +106,29 @@ describe('Vet search and booking (integration)', () => {
     expect(response.body).toMatchObject({ error: 'SPECIES_NOT_TREATED' });
   });
 
+  it('returns the original booking when the app retries with the same idempotency key', async () => {
+    const all = await slots(vetId, 'CHAT');
+    const slot = all[all.length - 1];
+    const parent = await ctx.as('demo_parent');
+    const body = {
+      vetProfileId: vetId,
+      petId: brunoId,
+      mode: 'CHAT',
+      startsAt: slot.startsAt,
+      provider: 'MOCK',
+      idempotencyKey: uniqueKey(),
+    };
+    const first = data<Checkout>(await parent.post('/api/v1/bookings').send(body).expect(201));
+    const retry = await parent.post('/api/v1/bookings').send(body);
+    expect(retry.status).toBeLessThan(300);
+    expect(data<Checkout>(retry).booking.id).toBe(first.booking.id);
+    expect(data<Checkout>(retry).payment?.id).toBe(first.payment?.id);
+    await parent
+      .post(`/api/v1/bookings/${first.booking.id}/cancel`)
+      .send({ reason: 'Test cleanup' })
+      .expect((response) => expect(response.status).toBeLessThan(300));
+  });
+
   it('never double-books a slot, even for simultaneous requests', async () => {
     const [slot] = await slots(vet2Id, 'CLINIC_VISIT');
     const parent = await ctx.as('demo_parent');

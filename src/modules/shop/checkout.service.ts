@@ -45,6 +45,9 @@ const RESERVATION_JOB = 'shop.expire-reservations';
 const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** COD is offered up to this order total. */
 const COD_MAX_MINOR = 1_000_000;
+// A double-tapped checkout waits up to 5 s for the first request to start its payment.
+const REPLAY_ATTEMPTS = 25;
+const REPLAY_WAIT_MS = 200;
 
 interface SellerPlan {
   sellerId: string;
@@ -178,11 +181,19 @@ export class CheckoutService implements OnModuleInit {
     if (replay) {
       if (replay.userId !== userId)
         throw conflict('IDEMPOTENCY_KEY_REUSED', 'This idempotency key was already used');
-      return this.result(replay.id);
+      return this.replay(replay.id);
     }
     const isCod = dto.provider === PaymentProvider.CASH_ON_DELIVERY;
     const address = await this.cart.address(userId, dto.addressId);
     const lines = await this.cart.lines(userId);
+    if (lines.length === 0 || lines.some((line) => line.problem)) {
+      // A parallel request with the same key (double tap) may have just emptied the cart or
+      // reserved its stock: answer with that order rather than a misleading cart error.
+      const late = await this.prisma.checkoutGroup.findUnique({
+        where: { idempotencyKey: dto.idempotencyKey },
+      });
+      if (late?.userId === userId) return this.replay(late.id);
+    }
     if (lines.length === 0) throw badRequest('CART_EMPTY', 'Your cart is empty');
     const problem = lines.find((line) => line.problem);
     if (problem)
@@ -295,7 +306,7 @@ export class CheckoutService implements OnModuleInit {
         const existing = await this.prisma.checkoutGroup.findUnique({
           where: { idempotencyKey: dto.idempotencyKey },
         });
-        if (existing) return this.result(existing.id);
+        if (existing) return this.replay(existing.id);
       }
       throw error;
     }
@@ -339,6 +350,25 @@ export class CheckoutService implements OnModuleInit {
     return this.result(groupId);
   }
 
+  /**
+   * Answers a repeated checkout with the original result. A parallel duplicate (double tap) can
+   * arrive after the orders commit but before the first request has started the payment, so wait
+   * briefly for it; if it is still missing, ask the client to retry instead of returning no payment.
+   */
+  private async replay(groupId: string): Promise<CheckoutResultDto> {
+    for (let attempt = 0; attempt < REPLAY_ATTEMPTS; attempt++) {
+      const result = await this.result(groupId);
+      if (result.payment) return result;
+      if (result.orders.length && result.orders.every((o) => o.status === OrderStatus.CANCELLED))
+        throw conflict('CHECKOUT_FAILED', 'This order could not be placed. Please try again.');
+      await new Promise((resolve) => setTimeout(resolve, REPLAY_WAIT_MS));
+    }
+    throw conflict(
+      'CHECKOUT_IN_PROGRESS',
+      'Your order is still being placed. Check your orders in a moment.',
+    );
+  }
+
   private async result(groupId: string): Promise<CheckoutResultDto> {
     const group = await this.prisma.checkoutGroup.findUniqueOrThrow({ where: { id: groupId } });
     const orders = await this.orders.forGroup(groupId, group.userId);
@@ -347,7 +377,7 @@ export class CheckoutService implements OnModuleInit {
       : null;
     if (!payment && orders[0])
       payment = await this.prisma.payment.findFirst({
-        where: { purpose: PaymentPurpose.ORDER, referenceId: orders[0].id },
+        where: { purpose: PaymentPurpose.ORDER, referenceId: { in: [groupId, orders[0].id] } },
       });
     return {
       checkoutGroupId: group.id,
