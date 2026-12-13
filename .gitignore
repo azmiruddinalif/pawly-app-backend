@@ -2,13 +2,10 @@ node_modules/
 dist/
 coverage/
 *.tsbuildinfo
-.env
-.env.*
 .env.example
 *.log
 .DS_Store
 .idea/
-.vscode/*
 !.vscode/extensions.json
 
 # Uploaded files (local storage)
@@ -17,3 +14,4 @@ uploads/
 # Integration test scratch files
 tmp/
 openapi*.json
+config.bat
