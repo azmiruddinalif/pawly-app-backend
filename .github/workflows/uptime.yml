@@ -28,7 +28,7 @@ jobs:
           curl -fsS --max-time 30 --retry 8 --retry-delay 15 --retry-all-errors "$TARGET/api/health/live" | tee live.json
           curl -fsS --max-time 15 --retry 2 --retry-all-errors "$TARGET/api/health/ready" | tee ready.json
           curl -fsS --max-time 15 -o /dev/null -w 'shop/categories %{http_code} %{time_total}s\n' "$TARGET/api/v1/shop/categories"
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@v9
         env:
           OUTCOME: ${{ steps.probe.outcome }}
         with:
