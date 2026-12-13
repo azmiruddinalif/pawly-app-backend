@@ -13,7 +13,8 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/health/live
-    autoDeploy: true
+    # Staging deploys each push to main only after its GitHub checks (CI) pass.
+    autoDeployTrigger: checksPass
     envVars:
       - key: NODE_ENV
         value: production

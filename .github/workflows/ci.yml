@@ -1,0 +1,208 @@
+# Backend CI (KAN-238): every pull request and every push to main.
+# The single required status check is "CI passed" (job `ci-passed`), which depends on all others.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+  HUSKY: '0'
+
+jobs:
+  quality:
+    name: Lint, format, types, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Validate the Prisma schema
+        run: npx prisma validate
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+
+  unit:
+    name: Unit tests and coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      # Fails when a gated file (domain logic, guards, core services) drops below 80% lines.
+      - run: npm run test:cov -- --ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 14
+      - name: Coverage comment on the pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const summary = JSON.parse(fs.readFileSync('coverage/coverage-summary.json', 'utf8'));
+            const pct = (metric) => `${summary.total[metric].pct.toFixed(1)}%`;
+            const marker = '<!-- pawly-coverage -->';
+            const gated = Object.entries(summary)
+              .filter(([file]) => /\/(domain|guards?)\/|\.guard\.ts$|(auth|token|otp|pets|health-records|routines|bookings|ledger|subscriptions|notification-scheduler)\.service\.ts$/.test(file))
+              .map(([file, data]) => `| \`${file.split('/src/')[1] ?? file}\` | ${data.lines.pct.toFixed(1)}% |`)
+              .sort();
+            const body = [
+              marker,
+              '### Unit test coverage',
+              '',
+              `| Lines | Statements | Branches | Functions |`,
+              `|---|---|---|---|`,
+              `| ${pct('lines')} | ${pct('statements')} | ${pct('branches')} | ${pct('functions')} |`,
+              '',
+              '<details><summary>Gated files (80% lines required)</summary>',
+              '',
+              '| File | Lines |',
+              '|---|---|',
+              ...gated,
+              '',
+              '</details>',
+            ].join('\n');
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const existing = comments.find((comment) => comment.body?.includes(marker));
+            if (existing) await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
+
+  integration:
+    name: Integration and e2e tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Pull service images in parallel with the build
+        run: |
+          docker pull postgis/postgis:17-3.5-alpine &
+          docker pull redis:7-alpine &
+          wait
+      - run: npm run test:e2e -- --ci
+      # Testcontainers: PostgreSQL + PostGIS and Redis, migrations and seed applied per run.
+      - run: npm run test:integration -- --ci
+
+  openapi:
+    name: OpenAPI breaking changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Spec from the base branch
+        run: |
+          git worktree add ../base "origin/${{ github.base_ref }}"
+          cd ../base
+          # Older base commits may predate the export script: use this branch's copy.
+          mkdir -p scripts && cp -n "$GITHUB_WORKSPACE/scripts/export-openapi.ts" scripts/
+          npm ci
+          npx prisma generate
+          npm run build
+          npx ts-node --transpile-only scripts/export-openapi.ts "$GITHUB_WORKSPACE/openapi-base.json"
+      - name: Spec from this pull request
+        run: |
+          npm ci
+          npx prisma generate
+          npm run build
+          npx ts-node --transpile-only scripts/export-openapi.ts openapi-head.json
+      - name: oasdiff (fails on breaking changes)
+        run: |
+          docker run --rm -v "$PWD:/specs" tufin/oasdiff:latest changelog /specs/openapi-base.json /specs/openapi-head.json || true
+          docker run --rm -v "$PWD:/specs" tufin/oasdiff:latest breaking /specs/openapi-base.json /specs/openapi-head.json --fail-on ERR
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openapi
+          path: openapi-*.json
+          retention-days: 14
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  commits:
+    name: Conventional commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # Pull requests are squash-merged, so the title becomes the commit on main.
+      - name: Pull request title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: echo "$TITLE" | npx commitlint --verbose
+      - name: Commits in the pull request
+        run: npx commitlint --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}" --verbose
+
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [quality, unit, integration, openapi, secrets, commits]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every required job succeeded (or was skipped on push)
+        run: |
+          results='${{ toJSON(needs) }}'
+          echo "$results"
+          if echo "$results" | grep -E '"result": "(failure|cancelled)"'; then exit 1; fi

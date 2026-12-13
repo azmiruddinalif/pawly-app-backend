@@ -1,0 +1,45 @@
+# Uptime probe (KAN-135): every 10 minutes checks liveness, readiness (database + Redis) and one API read.
+# A failure opens one "outage" issue (GitHub notifies watchers by email/mobile); recovery closes it.
+# Note: GitHub may delay scheduled runs under load; for paging-grade alerts also point an external
+# monitor (UptimeRobot / Better Stack) at /api/health/ready, see docs/OPERATIONS.md.
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TARGET: ${{ vars.PRODUCTION_URL || vars.STAGING_URL || 'https://pawly-api-1242.onrender.com' }}
+    steps:
+      - name: Probe
+        id: probe
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          # Free tier sleeps: allow up to ~2 minutes for a cold start before judging.
+          curl -fsS --max-time 30 --retry 8 --retry-delay 15 --retry-all-errors "$TARGET/api/health/live" | tee live.json
+          curl -fsS --max-time 15 --retry 2 --retry-all-errors "$TARGET/api/health/ready" | tee ready.json
+          curl -fsS --max-time 15 -o /dev/null -w 'shop/categories %{http_code} %{time_total}s\n' "$TARGET/api/v1/shop/categories"
+      - uses: actions/github-script@v7
+        env:
+          OUTCOME: ${{ steps.probe.outcome }}
+        with:
+          script: |
+            const down = process.env.OUTCOME !== 'success';
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const { data: open } = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'outage' });
+            if (down && !open.length) {
+              await github.rest.issues.create({ ...context.repo, title: `API down: ${process.env.TARGET}`, labels: ['outage'], body: `Health probe failed: ${run}\n\nRunbook: docs/OPERATIONS.md#incident-response` });
+            } else if (!down && open.length) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: open[0].number, body: `Recovered: ${run}` });
+              await github.rest.issues.update({ ...context.repo, issue_number: open[0].number, state: 'closed' });
+            }
+            if (down) core.setFailed('API health probe failed');

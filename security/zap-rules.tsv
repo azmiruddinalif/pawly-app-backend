@@ -1,0 +1,12 @@
+# OWASP ZAP rule overrides (KAN-244). Format: <rule id><TAB><IGNORE|WARN|FAIL><TAB><reason>
+10049	IGNORE	Non-storable content: JSON API responses are intentionally not cached
+10027	IGNORE	Information disclosure - suspicious comments: false positives in Swagger UI bundle
+10109	IGNORE	Modern web application: Swagger UI is a JS app by design
+10015	WARN	Re-examine cache-control on authenticated responses
+10021	FAIL	X-Content-Type-Options header missing
+10038	WARN	CSP: API returns JSON; CSP matters for Swagger UI only
+10035	FAIL	Strict-Transport-Security header missing
+40018	FAIL	SQL injection
+40012	FAIL	Cross-site scripting (reflected)
+90019	FAIL	Server-side code injection
+90020	FAIL	Remote OS command injection
