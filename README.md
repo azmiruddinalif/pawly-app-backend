@@ -38,6 +38,10 @@ Requires Node.js 22+.
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Scripts, quality gates, testing |
 | [docs/DOCKER.md](docs/DOCKER.md) | Images, compose services, commands |
 | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md) | Every environment variable |
+| [docs/TESTING.md](docs/TESTING.md) | Unit, integration, sandbox, load and security tests; seed data |
+| [docs/CI_CD.md](docs/CI_CD.md) | CI checks, deployments, rollback, required secrets |
+| [docs/SECURITY.md](docs/SECURITY.md) | Security review: OWASP API Top 10, data protection, scanning |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Monitoring, alerts, backups and restore, incident runbook |
 
 ## Delivery stages
 
