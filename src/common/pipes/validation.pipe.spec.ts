@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import { IsEmail, IsString, MinLength, ValidateNested } from 'class-validator';
 import { AppException } from '../exceptions/app.exception';
-import { createValidationPipe, VALIDATION_FAILED } from './validation.pipe';
+import { createValidationPipe, findNulByte, VALIDATION_FAILED } from './validation.pipe';
 
 class AddressDto {
   @IsString()
@@ -57,5 +57,27 @@ describe('createValidationPipe', () => {
 
     expect(result).toBeInstanceOf(ProfileDto);
     expect((result as ProfileDto).address).toBeInstanceOf(AddressDto);
+  });
+});
+
+describe('NUL byte rejection', () => {
+  const pipe = createValidationPipe();
+
+  it('finds NUL bytes in nested strings and keys', () => {
+    expect(findNulByte({ a: 'ok', b: { c: 'x\u0000y' } })).toBe('b.c');
+    expect(findNulByte({ ['k\u0000']: 1 })).toBe('k\u0000');
+    expect(findNulByte(['fine', 'also fine'])).toBeNull();
+  });
+
+  it('rejects a query containing a NUL byte with VALIDATION_FAILED', async () => {
+    await expect(
+      pipe.transform({ placement: '\u0000' }, { type: 'query', metatype: Object, data: undefined }),
+    ).rejects.toMatchObject({ response: { error: 'VALIDATION_FAILED' } });
+  });
+
+  it('leaves clean values to normal validation', async () => {
+    await expect(
+      pipe.transform('abc', { type: 'param', metatype: String, data: 'id' }),
+    ).resolves.toBe('abc');
   });
 });

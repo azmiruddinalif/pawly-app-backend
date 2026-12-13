@@ -55,7 +55,7 @@ describe('Application (e2e)', () => {
       expect(response.body).toEqual({
         success: true,
         message: 'Service is alive',
-        data: { status: 'ok' },
+        data: { status: 'ok', version: expect.any(String), commit: null },
       });
       expect(prismaStub.$queryRaw).not.toHaveBeenCalled();
       expect(response.headers['x-request-id']).toEqual(expect.any(String));
