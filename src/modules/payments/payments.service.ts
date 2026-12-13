@@ -432,7 +432,8 @@ export class PaymentsService implements OnModuleInit {
         where: { id: refundId, status: RefundStatus.PENDING },
         data: { status: RefundStatus.SUCCEEDED, providerRef },
       });
-      const refund = await tx.refund.findUniqueOrThrow({ where: { id: refundId } });
+      const refund = await tx.refund.findUnique({ where: { id: refundId } });
+      if (!refund) throw notFound('REFUND_NOT_FOUND', 'Refund not found');
       if (claimed.count === 0) return { refund, payment: null };
       const payment = await tx.payment.findUniqueOrThrow({ where: { id: refund.paymentId } });
       const refundedMinor = payment.refundedMinor + refund.amountMinor;

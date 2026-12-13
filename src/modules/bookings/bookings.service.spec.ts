@@ -209,6 +209,41 @@ describe('BookingsService', () => {
       });
     });
 
+    it('returns the original booking when a request is retried with the same idempotency key', async () => {
+      prisma.payment.findUnique.mockResolvedValue({
+        id: 'pay-1',
+        userId: 'parent',
+        purpose: 'BOOKING',
+        referenceId: 'bk-1',
+        status: PaymentStatus.PENDING,
+      });
+      prisma.booking.findFirst.mockResolvedValue(fullBooking());
+
+      const result = await create({ idempotencyKey: 'retry-1' });
+
+      expect(prisma.payment.findUnique).toHaveBeenCalledWith({
+        where: { idempotencyKey: 'booking:parent:retry-1' },
+      });
+      expect(prisma.booking.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'bk-1', userId: 'parent' } }),
+      );
+      expect(result.booking).toBeDefined();
+      expect(directory.findSlot).not.toHaveBeenCalled();
+      expect(prisma.booking.create).not.toHaveBeenCalled();
+    });
+
+    it("does not replay another user's booking for a reused idempotency key", async () => {
+      directory.findSlot.mockResolvedValue(slot);
+      prisma.payment.findUnique.mockResolvedValue({
+        id: 'pay-x',
+        userId: 'someone-else',
+        purpose: 'BOOKING',
+        referenceId: 'bk-x',
+      });
+      await create({ idempotencyKey: 'retry-2' });
+      expect(prisma.booking.create).toHaveBeenCalled();
+    });
+
     it('turns a lost race on the slot key into 409 SLOT_UNAVAILABLE', async () => {
       directory.findSlot.mockResolvedValue(slot);
       prisma.bookingSlot.create.mockRejectedValue(

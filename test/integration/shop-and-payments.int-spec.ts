@@ -122,6 +122,30 @@ describe('Shop orders, stock and payment callbacks (integration)', () => {
     expect(groups).toBe(1);
   });
 
+  it('answers a simultaneous double tap with one order', async () => {
+    const parent = await ctx.as('demo_parent');
+    const rope = await variant('DEMO-ROPE-M');
+    await parent.post('/api/v1/cart/items').send({ variantId: rope.id, quantity: 1 }).expect(201);
+    const key = uniqueKey();
+    const taps = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        parent.post('/api/v1/checkout').send({ addressId, provider: 'MOCK', idempotencyKey: key }),
+      ),
+    );
+    const ok = taps.filter((tap) => tap.status < 300);
+    expect(ok.length).toBeGreaterThanOrEqual(1);
+    const groupIds = new Set(ok.map((tap) => data<CheckoutResult>(tap).checkoutGroupId));
+    expect(groupIds.size).toBe(1);
+    // Every answer carries the one payment, so the app can always open the checkout page.
+    const paymentIds = new Set(ok.map((tap) => data<CheckoutResult>(tap).payment?.id));
+    expect([...paymentIds]).toHaveLength(1);
+    expect([...paymentIds][0]).toBeDefined();
+    for (const tap of taps.filter((response) => response.status >= 300)) {
+      expect(tap.status).toBe(409);
+    }
+    expect(await ctx.prisma.checkoutGroup.count({ where: { idempotencyKey: key } })).toBe(1);
+  });
+
   it('ignores a forged callback for an unknown payment', async () => {
     await (
       await ctx.as('demo_parent')

@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { type Response } from 'express';
 import { type ApiErrorResponse } from '../http/api-response';
 
@@ -61,6 +62,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
   }
 
   private fromUnhandledError(exception: unknown): ApiErrorResponse {
+    const mapped = this.fromPrismaError(exception) ?? this.fromClientHttpError(exception);
+    if (mapped) return mapped;
+
     const error = exception instanceof Error ? exception : new Error(String(exception));
     this.logger.error(error.message, error.stack);
     Sentry.captureException(error);
@@ -71,6 +75,50 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
       error: HttpStatus[HttpStatus.INTERNAL_SERVER_ERROR],
       message: INTERNAL_ERROR_MESSAGE,
+    };
+  }
+
+  /**
+   * Safety net for Prisma errors a service did not translate: a missing row (P2025, e.g. from
+   * `findUniqueOrThrow` or a concurrent delete) is a 404 and a unique-constraint race (P2002)
+   * is a 409, not a 500. Logged as a warning so the missing explicit check can be added.
+   */
+  private fromPrismaError(exception: unknown): ApiErrorResponse | null {
+    if (!(exception instanceof Prisma.PrismaClientKnownRequestError)) return null;
+    const known: Record<string, [HttpStatus, string, string]> = {
+      P2025: [HttpStatus.NOT_FOUND, 'NOT_FOUND', 'The requested resource was not found'],
+      P2002: [HttpStatus.CONFLICT, 'CONFLICT', 'The resource already exists'],
+    };
+    const entry = known[exception.code];
+    if (!entry) return null;
+    const [statusCode, error, message] = entry;
+    this.logger.warn(
+      `Untranslated Prisma ${exception.code}: ${exception.message.split('\n').pop()}`,
+    );
+    return { success: false, statusCode, error, message };
+  }
+
+  /**
+   * Middleware errors in the `http-errors` style (body-parser: payload too large, unsupported
+   * charset, ...) carry a 4xx `status` and `expose: true`; they are client mistakes, not crashes.
+   */
+  private fromClientHttpError(exception: unknown): ApiErrorResponse | null {
+    const candidate = exception as { status?: unknown; expose?: unknown; message?: unknown };
+    if (
+      typeof candidate !== 'object' ||
+      candidate === null ||
+      candidate.expose !== true ||
+      typeof candidate.status !== 'number' ||
+      candidate.status < 400 ||
+      candidate.status > 499
+    )
+      return null;
+    const statusCode = candidate.status;
+    return {
+      success: false,
+      statusCode,
+      error: HttpStatus[statusCode] ?? 'BAD_REQUEST',
+      message: typeof candidate.message === 'string' ? candidate.message : 'Bad request',
     };
   }
 

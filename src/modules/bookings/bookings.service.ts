@@ -109,6 +109,12 @@ export class BookingsService implements OnModuleInit {
     userId: string,
     dto: CreateBookingDto,
   ): Promise<BookingCheckoutDto> {
+    // A retried request (e.g. the app lost the first response) returns the booking it created
+    // instead of failing with SLOT_UNAVAILABLE on the slot this user already holds.
+    if (dto.idempotencyKey) {
+      const replay = await this.replayCreate(userId, dto.idempotencyKey);
+      if (replay) return replay;
+    }
     const pet = await this.pets.findOrFail(workspaceId, dto.petId);
     const vet = await this.prisma.vetProfile.findFirst({
       where: {
@@ -244,6 +250,23 @@ export class BookingsService implements OnModuleInit {
       booking: await this.toDto(full, userId),
       payment: this.payments.toDto(freshPayment),
     };
+  }
+
+  private async replayCreate(
+    userId: string,
+    idempotencyKey: string,
+  ): Promise<BookingCheckoutDto | null> {
+    const payment = await this.prisma.payment.findUnique({
+      where: { idempotencyKey: `booking:${userId}:${idempotencyKey}` },
+    });
+    if (!payment || payment.userId !== userId || payment.purpose !== PaymentPurpose.BOOKING)
+      return null;
+    const booking = await this.prisma.booking.findFirst({
+      where: { id: payment.referenceId, userId },
+      include: bookingInclude,
+    });
+    if (!booking) return null;
+    return { booking: await this.toDto(booking, userId), payment: this.payments.toDto(payment) };
   }
 
   async list(userId: string, query: BookingQueryDto): Promise<BookingDto[]> {
