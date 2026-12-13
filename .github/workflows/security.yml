@@ -73,7 +73,7 @@ jobs:
         run: curl -fsS --retry 10 --retry-delay 10 --retry-all-errors "$TARGET/api/health/ready" > /dev/null
       - name: ZAP baseline scan
         if: inputs.zap_mode != 'api'
-        uses: zaproxy/action-baseline@v0.14.0
+        uses: zaproxy/action-baseline@v0.15.0
         with:
           target: ${{ env.TARGET }}/api/docs-json
           rules_file_name: security/zap-rules.tsv
