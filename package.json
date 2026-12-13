@@ -13,19 +13,25 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
-    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
-    "lint": "eslint \"{src,test}/**/*.ts\"",
-    "lint:fix": "eslint \"{src,test}/**/*.ts\" --fix",
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"prisma/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"prisma/**/*.ts\"",
+    "lint": "eslint \"{src,test,prisma}/**/*.ts\"",
+    "lint:fix": "eslint \"{src,test,prisma}/**/*.ts\" --fix",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
+    "test:integration": "jest --config ./test/integration/jest-integration.json --runInBand",
+    "test:sandbox": "jest --config ./test/sandbox/jest-sandbox.json --runInBand",
+    "openapi:export": "ts-node --transpile-only scripts/export-openapi.ts openapi.json",
+    "smoke": "node scripts/smoke-test.mjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
+    "db:seed": "ts-node --transpile-only prisma/seed/index.ts",
+    "db:reset": "prisma migrate reset --force --skip-seed && npm run db:seed",
     "docker:up": "docker compose up -d --build",
     "docker:dev": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build",
     "docker:down": "docker compose down",
@@ -114,12 +120,88 @@
     "collectCoverageFrom": [
       "**/*.ts",
       "!main.ts",
-      "!**/*.module.ts"
+      "!**/*.module.ts",
+      "!testing/**",
+      "!**/*.dto.ts",
+      "!**/dto/**"
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node",
     "setupFiles": [
       "reflect-metadata"
+    ],
+    "moduleNameMapper": {
+      "^pdfkit$": "<rootDir>/../test/support/pdfkit.stub.ts"
+    },
+    "coverageThreshold": {
+      "./src/modules/*/domain/**/*.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/common/auth/*.guard.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/common/guards/*.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/modules/subscriptions/*.guard.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/modules/auth/auth.service.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/modules/auth/token.service.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/modules/auth/otp.service.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/modules/pets/pets.service.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/modules/pets/health-records.service.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/modules/routines/routines.service.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/modules/notifications/notification-scheduler.service.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/modules/bookings/bookings.service.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/modules/payments/ledger.service.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/modules/subscriptions/subscriptions.service.ts": {
+        "lines": 80,
+        "statements": 80
+      },
+      "./src/modules/subscriptions/entitlements.ts": {
+        "lines": 80,
+        "statements": 80
+      }
+    },
+    "coverageReporters": [
+      "text-summary",
+      "lcov",
+      "json-summary"
     ]
+  },
+  "prisma": {
+    "seed": "ts-node --transpile-only prisma/seed/index.ts"
   }
 }

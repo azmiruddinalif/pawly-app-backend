@@ -1,0 +1,11 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "../..",
+  "roots": ["<rootDir>/test/sandbox"],
+  "testEnvironment": "node",
+  "testRegex": "\\.sandbox-spec\\.ts$",
+  "setupFiles": ["reflect-metadata"],
+  "transform": { "^.+\\.ts$": "ts-jest" },
+  "testTimeout": 60000,
+  "maxWorkers": 1
+}
