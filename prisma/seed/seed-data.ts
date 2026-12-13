@@ -2,8 +2,9 @@
  * Demo data for local development, QA and staging (KAN-242).
  *
  * Reference data (species, breeds, routine templates, plans, product categories, settings and
- * feature flags) is created by the migrations; this adds accounts for every role, pets, vets with
- * chambers and opening hours, a clinic, and a seller with products.
+ * feature flags) is created by the migrations; this adds accounts for every role, pets with routines
+ * from the species templates, vets with chambers and opening hours, a clinic, and a seller with
+ * products.
  *
  * Idempotent: every record is keyed by a stable value (username, slug, SKU, registration number),
  * so running it twice changes nothing. `npm run db:reset` wipes the database and seeds it again.
@@ -264,6 +265,37 @@ export async function seed(prisma: PrismaClient, password: string): Promise<Seed
       ? await prisma.pet.update({ where: { id: existing.id }, data })
       : await prisma.pet.create({ data });
     result.pets[pet.key] = saved.id;
+
+    // Routines from the species templates (created by migrations), so Today and reminders have
+    // content for QA. Keyed by (pet, template): reruns change nothing.
+    const templates = await prisma.routineTemplate.findMany({
+      where: { categoryId, isActive: true },
+      orderBy: { sortOrder: 'asc' },
+      take: 4,
+    });
+    for (const template of templates) {
+      const routine = await prisma.routine.findFirst({
+        where: { petId: saved.id, templateId: template.id },
+      });
+      if (routine) continue;
+      await prisma.routine.create({
+        data: {
+          workspaceId,
+          petId: saved.id,
+          createdByUserId: result.users[pet.owner],
+          templateId: template.id,
+          title: template.title,
+          type: template.type,
+          emoji: template.emoji,
+          notes: template.notes,
+          frequency: template.frequency,
+          daysOfWeek: template.daysOfWeek,
+          times: template.times,
+          timezone: 'Asia/Dhaka',
+          startDate: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())),
+        },
+      });
+    }
   }
 
   // ─── Vets: approved profiles, chambers with PostGIS points, weekly hours ────────
