@@ -50,7 +50,7 @@
     "@nestjs/terminus": "^11.0.0",
     "@nestjs/throttler": "^6.4.0",
     "@nestjs/websockets": "^11.2.12",
-    "@prisma/client": "^6.10.0",
+    "@prisma/client": "^7.10.1",
     "@sentry/nestjs": "^11.23.0",
     "bullmq": "^6.7.12",
     "class-transformer": "^0.5.1",
