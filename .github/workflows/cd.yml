@@ -95,7 +95,7 @@ jobs:
       url: ${{ vars.STAGING_URL || 'https://pawly-api-1242.onrender.com' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       # Render deploys this commit once CI passes; wait for it, then check it works.
@@ -119,7 +119,7 @@ jobs:
       url: ${{ vars.PRODUCTION_URL }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Trigger the Render deploy
@@ -150,7 +150,7 @@ jobs:
       name: ${{ github.event.inputs.environment }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Roll back or deploy through the Render API
