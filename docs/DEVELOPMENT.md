@@ -20,17 +20,22 @@ published by Compose (`POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`).
 
 ## Scripts
 
-| Script | Purpose |
-|---|---|
-| `npm run start:dev` | Watch mode |
-| `npm run build` | Compile to `dist/` |
-| `npm run start:prod` | Run compiled output |
-| `npm run lint` / `lint:fix` | ESLint (type-aware rules) |
-| `npm run format` / `format:check` | Prettier |
-| `npm run typecheck` | `tsc --noEmit` over sources and tests |
-| `npm test` | Unit tests (`src/**/*.spec.ts`) |
-| `npm run test:e2e` | End-to-end tests (`test/*.e2e-spec.ts`) |
-| `npm run test:cov` | Unit tests with coverage |
+| Script                            | Purpose                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------ |
+| `npm run start:dev`               | Watch mode                                                               |
+| `npm run build`                   | Compile to `dist/`                                                       |
+| `npm run start:prod`              | Run compiled output                                                      |
+| `npm run lint` / `lint:fix`       | ESLint (type-aware rules)                                                |
+| `npm run format` / `format:check` | Prettier                                                                 |
+| `npm run typecheck`               | `tsc --noEmit` over sources and tests                                    |
+| `npm test`                        | Unit tests (`src/**/*.spec.ts`)                                          |
+| `npm run test:e2e`                | End-to-end tests (`test/*.e2e-spec.ts`)                                  |
+| `npm run test:cov`                | Unit tests with coverage and per-module thresholds                       |
+| `npm run test:integration`        | Integration tests against real Postgres/PostGIS + Redis (Testcontainers) |
+| `npm run test:sandbox`            | Payment, SMS and courier provider sandboxes (needs credentials)          |
+| `npm run db:seed` / `db:reset`    | Seed demo accounts and data (idempotent) / wipe and reseed               |
+| `npm run openapi:export`          | Write `openapi.json` from the compiled app                               |
+| `npm run smoke`                   | Post-deploy smoke test against `BASE_URL`                                |
 
 ## Quality gates
 
@@ -42,13 +47,8 @@ npm run format:check && npm run lint && npm run typecheck && npm test && npm run
 
 ## Testing approach
 
-- **Unit tests** cover logic with real behaviour: environment validation and coercion, error
-  envelope mapping, validation error flattening.
-- **E2E tests** boot the real `AppModule` through `configureApplication` (same middleware,
-  prefix and versioning as production) and replace only the Prisma and Redis clients, so
-  failure paths such as a database outage can be exercised deterministically.
-- Tests that need a live database (repository and tenant-isolation tests) arrive with the
-  first persistence code in Stage 2.
+See [TESTING.md](TESTING.md) for the test pyramid, the guidelines for writing tests, seed data and
+the load and security tests.
 
 ## Conventions
 
