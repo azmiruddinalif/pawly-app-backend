@@ -1,0 +1,38 @@
+# Prometheus / Grafana alert rules for the Pawly API (KAN-135). Load into Prometheus (rule_files)
+# or import into Grafana Cloud alerting. Each `for:` keeps total time to alert within 5 minutes.
+groups:
+  - name: pawly-api
+    rules:
+      - alert: PawlyApiDown
+        expr: up{job="pawly-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: Pawly API is not answering metrics scrapes
+          runbook: docs/OPERATIONS.md#incident-response
+      - alert: PawlyHighErrorRate
+        expr: >
+          sum(rate(pawly_http_errors_total[5m]))
+            / clamp_min(sum(rate(pawly_http_request_duration_seconds_count[5m])), 1e-9) > 0.02
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: More than 2% of requests are failing with 5xx
+      - alert: PawlySlowApi
+        expr: histogram_quantile(0.95, sum by (le) (rate(pawly_http_request_duration_seconds_bucket[5m]))) > 0.5
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: p95 latency above 500 ms
+      - alert: PawlyQueueBacklog
+        expr: pawly_queue_jobs{state="waiting"} > 500 or increase(pawly_queue_jobs{state="failed"}[10m]) > 10
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: Background jobs are backing up or failing (reminders, payments expiry)
+      - alert: PawlyDatabaseSaturated
+        expr: sum(pawly_db_connections) > 80 or pawly_db_ping_seconds > 0.2
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: Database connections near the limit or slow round trips
