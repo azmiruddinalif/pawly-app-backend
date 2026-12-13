@@ -1,0 +1,76 @@
+# Third-party sandbox tests (KAN-243): nightly against SSLCommerz, bKash, Nagad, SMS and Pathao sandboxes.
+# Each provider suite runs only when its secrets are set and point at a sandbox; otherwise it is skipped.
+# A failure opens (or updates) one issue labelled "sandbox-failure" so provider changes are noticed.
+name: Sandbox integrations
+
+on:
+  schedule:
+    - cron: '30 20 * * *' # 02:30 Asia/Dhaka
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  sandbox:
+    name: Provider sandboxes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: sandbox
+    env:
+      HUSKY: '0'
+      SSLCOMMERZ_SANDBOX: 'true'
+      SSLCOMMERZ_STORE_ID: ${{ secrets.SSLCOMMERZ_STORE_ID }}
+      SSLCOMMERZ_STORE_PASSWORD: ${{ secrets.SSLCOMMERZ_STORE_PASSWORD }}
+      BKASH_BASE_URL: ${{ vars.BKASH_BASE_URL }}
+      BKASH_APP_KEY: ${{ secrets.BKASH_APP_KEY }}
+      BKASH_APP_SECRET: ${{ secrets.BKASH_APP_SECRET }}
+      BKASH_USERNAME: ${{ secrets.BKASH_USERNAME }}
+      BKASH_PASSWORD: ${{ secrets.BKASH_PASSWORD }}
+      NAGAD_BASE_URL: ${{ vars.NAGAD_BASE_URL }}
+      NAGAD_MERCHANT_ID: ${{ secrets.NAGAD_MERCHANT_ID }}
+      NAGAD_MERCHANT_PRIVATE_KEY: ${{ secrets.NAGAD_MERCHANT_PRIVATE_KEY }}
+      NAGAD_PUBLIC_KEY: ${{ secrets.NAGAD_PUBLIC_KEY }}
+      SMS_PROVIDER: ${{ vars.SMS_PROVIDER }}
+      SMS_API_KEY: ${{ secrets.SMS_API_KEY }}
+      SMS_SENDER_ID: ${{ vars.SMS_SENDER_ID }}
+      SANDBOX_SMS_TO: ${{ vars.SANDBOX_SMS_TO }}
+      PATHAO_BASE_URL: ${{ vars.PATHAO_BASE_URL }}
+      PATHAO_CLIENT_ID: ${{ secrets.PATHAO_CLIENT_ID }}
+      PATHAO_CLIENT_SECRET: ${{ secrets.PATHAO_CLIENT_SECRET }}
+      PATHAO_USERNAME: ${{ secrets.PATHAO_USERNAME }}
+      PATHAO_PASSWORD: ${{ secrets.PATHAO_PASSWORD }}
+      PATHAO_STORE_ID: ${{ vars.PATHAO_STORE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run test:sandbox -- --ci
+
+  report:
+    name: Open an issue on failure
+    needs: sandbox
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const title = 'Nightly sandbox integration tests failing';
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const { data: open } = await github.rest.issues.listForRepo({
+              ...context.repo, state: 'open', labels: 'sandbox-failure',
+            });
+            if (open.length) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: open[0].number, body: `Still failing: ${run}` });
+            } else {
+              await github.rest.issues.create({
+                ...context.repo, title, labels: ['sandbox-failure'],
+                body: `A provider sandbox test failed: ${run}\n\nCheck whether the provider changed its API or our sandbox credentials expired.`,
+              });
+            }

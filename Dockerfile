@@ -28,6 +28,9 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 FROM base AS production
 ENV NODE_ENV=production
+# Reported by /api/health/live so deploy checks can confirm which build is serving.
+ARG GIT_COMMIT
+ENV GIT_COMMIT=${GIT_COMMIT}
 COPY --from=production-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=build --chown=node:node /app/dist ./dist

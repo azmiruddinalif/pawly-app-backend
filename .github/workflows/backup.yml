@@ -1,0 +1,51 @@
+# Database backups (KAN-135): nightly logical dump, kept 30 days as a private workflow artifact,
+# then restored into a throwaway Postgres to prove the backup is usable (an untested backup is not a backup).
+# Requires secret BACKUP_DATABASE_URL (a read-only role on the production DB is enough).
+name: Database backup
+
+on:
+  schedule:
+    - cron: '0 22 * * *' # 04:00 Asia/Dhaka
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    services:
+      restore:
+        image: postgis/postgis:17-3.5-alpine
+        env:
+          POSTGRES_PASSWORD: restore
+          POSTGRES_DB: restore
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Postgres 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+      - name: Dump
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          test -n "$DATABASE_URL" || { echo "::error::Set the BACKUP_DATABASE_URL secret"; exit 1; }
+          PATH=/usr/lib/postgresql/17/bin:$PATH ./scripts/db-backup.sh "backup-$(date -u +%Y%m%dT%H%M%SZ).dump"
+      - name: Verify by restoring into a scratch database
+        env:
+          RESTORE_URL: postgresql://postgres:restore@localhost:5432/restore
+        run: |
+          PATH=/usr/lib/postgresql/17/bin:$PATH ./scripts/db-restore.sh backup-*.dump "$RESTORE_URL" --yes
+          psql "$RESTORE_URL" -tAc 'select count(*) from "_prisma_migrations"'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-backup
+          path: backup-*.dump
+          retention-days: 30

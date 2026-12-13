@@ -1,0 +1,107 @@
+# Nightly load and security checks against staging (KAN-244, KAN-134).
+#  - k6: booking, checkout, chat and Today scenarios; fails when p95 >= 500 ms or errors >= 1%.
+#  - OWASP ZAP baseline (passive) scan of the API; the full active API scan runs on manual dispatch only.
+#  - npm audit for production dependencies (high and critical).
+# Staging must run with THROTTLE_LIMIT raised for the k6 run, or the rate limiter answers 429.
+name: Load and security
+
+on:
+  schedule:
+    - cron: '0 21 * * *' # 03:00 Asia/Dhaka
+  workflow_dispatch:
+    inputs:
+      zap_mode:
+        description: 'ZAP scan: baseline (passive) or api (active, creates data)'
+        type: choice
+        options: [baseline, api]
+        default: baseline
+      k6_stages:
+        description: 'k6 stages override, e.g. 30s:10,2m:50,30s:0 (blank = script defaults)'
+        required: false
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  TARGET: ${{ vars.STAGING_URL || 'https://pawly-api-1242.onrender.com' }}
+
+jobs:
+  audit:
+    name: npm audit (production deps)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm audit --omit=dev --audit-level=high
+
+  k6:
+    name: k6 ${{ matrix.scenario }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 1 # one scenario at a time so results are not skewed by each other
+      matrix:
+        scenario: [today, booking, checkout, chat]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grafana/setup-k6-action@v1
+      - name: Wake the service (free tier sleeps)
+        run: curl -fsS --retry 10 --retry-delay 10 --retry-all-errors "$TARGET/api/health/ready" > /dev/null
+      - name: Run ${{ matrix.scenario }}
+        env:
+          BASE_URL: ${{ env.TARGET }}
+          LOAD_PASSWORD: ${{ secrets.LOAD_PASSWORD }}
+          STAGES: ${{ inputs.k6_stages }}
+        run: k6 run --summary-export=k6-${{ matrix.scenario }}.json load/k6/${{ matrix.scenario }}.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: k6-${{ matrix.scenario }}
+          path: k6-${{ matrix.scenario }}.json
+
+  zap:
+    name: OWASP ZAP
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wake the service
+        run: curl -fsS --retry 10 --retry-delay 10 --retry-all-errors "$TARGET/api/health/ready" > /dev/null
+      - name: ZAP baseline scan
+        if: inputs.zap_mode != 'api'
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: ${{ env.TARGET }}/api/docs-json
+          rules_file_name: security/zap-rules.tsv
+          allow_issue_writing: false
+          artifact_name: zap-baseline
+      - name: ZAP API scan (active)
+        if: inputs.zap_mode == 'api'
+        uses: zaproxy/action-api-scan@v0.9.0
+        with:
+          target: ${{ env.TARGET }}/api/docs-json
+          format: openapi
+          rules_file_name: security/zap-rules.tsv
+          allow_issue_writing: false
+          artifact_name: zap-api
+
+  report:
+    name: Open an issue on failure
+    needs: [audit, k6, zap]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const { data: open } = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'security-nightly' });
+            if (open.length) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: open[0].number, body: `Still failing: ${run}` });
+            } else {
+              await github.rest.issues.create({ ...context.repo, title: 'Nightly load/security checks failing', labels: ['security-nightly'], body: `See ${run} (k6 thresholds, ZAP findings or npm audit).` });
+            }
