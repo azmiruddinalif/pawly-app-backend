@@ -1,5 +1,5 @@
 # Pawly cache and job queue (BullMQ): Redis 7 with append-only persistence and a required password.
-FROM redis:7-alpine
+FROM redis:8-alpine
 
 COPY redis.conf /usr/local/etc/redis/redis.conf
 COPY entrypoint.sh /usr/local/bin/pawly-redis-entrypoint.sh
