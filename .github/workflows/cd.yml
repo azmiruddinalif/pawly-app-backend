@@ -48,8 +48,11 @@ env:
 jobs:
   image:
     name: Build and push image
+    # Only a push to this repo's main: a fork PR from a branch named main also matches branches: [main].
     if: >-
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository) ||
       github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 15
