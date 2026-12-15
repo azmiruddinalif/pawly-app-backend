@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Logical backup of the Pawly database (KAN-135).
 #   DATABASE_URL=postgresql://... scripts/db-backup.sh [output.dump]
-# Custom format (-Fc): compressed, restorable table by table with pg_restore. Needs pg_dump >= server major (17).
+# Custom format (-Fc): compressed, restorable table by table with pg_restore. Needs pg_dump >= the server major version (18 for Neon staging).
 set -euo pipefail
 : "${DATABASE_URL:?Set DATABASE_URL to the database to back up}"
 out="${1:-pawly-$(date -u +%Y%m%dT%H%M%SZ).dump}"
