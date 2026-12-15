@@ -1,13 +1,20 @@
-# Nightly load and security checks against staging (KAN-244, KAN-134).
-#  - k6: booking, checkout, chat and Today scenarios; fails when p95 >= 500 ms or errors >= 1%.
+# Nightly load and security checks (KAN-244, KAN-134).
+#  - k6: booking, checkout, chat and Today scenarios at target load; fails when p95 >= 500 ms or errors >= 1%.
 #  - OWASP ZAP baseline (passive) scan of the API; the full active API scan runs on manual dispatch only.
 #  - npm audit for production dependencies (high and critical).
-# Staging must run with THROTTLE_LIMIT raised for the k6 run, or the rate limiter answers 429.
+# k6 and ZAP run against a throwaway staging stack built in the runner (this commit, PostGIS, Redis,
+# seed data), never against the live Render service: load tests would slow real users down and the
+# MOCK payment provider the scenarios use is refused in production.
 name: Load and security
 
 on:
   schedule:
     - cron: '0 21 * * *' # 03:00 Asia/Dhaka
+  pull_request:
+    paths:
+      - load/**
+      - security/**
+      - .github/workflows/security.yml
   workflow_dispatch:
     inputs:
       zap_mode:
@@ -16,7 +23,7 @@ on:
         options: [baseline, api]
         default: baseline
       k6_stages:
-        description: 'k6 stages override, e.g. 30s:10,2m:50,30s:0 (blank = script defaults)'
+        description: 'k6 stages override, e.g. 30s:10,2m:50,30s:0 (blank = target load)'
         required: false
 
 permissions:
@@ -24,7 +31,7 @@ permissions:
   issues: write
 
 env:
-  TARGET: ${{ vars.STAGING_URL || 'https://pawly-api-1242.onrender.com' }}
+  NODE_VERSION: '22'
 
 jobs:
   audit:
@@ -34,64 +41,120 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: ${{ env.NODE_VERSION }}
       - run: npm audit --omit=dev --audit-level=high
 
-  k6:
-    name: k6 ${{ matrix.scenario }}
+  staging:
+    name: k6 and ZAP on staging
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      max-parallel: 1 # one scenario at a time so results are not skewed by each other
-      matrix:
-        scenario: [today, booking, checkout, chat]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: grafana/setup-k6-action@v1
-      - name: Wake the service (free tier sleeps)
-        run: curl -fsS --retry 10 --retry-delay 10 --retry-all-errors "$TARGET/api/health/ready" > /dev/null
-      - name: Run ${{ matrix.scenario }}
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5-alpine
         env:
-          BASE_URL: ${{ env.TARGET }}
-          LOAD_PASSWORD: ${{ secrets.LOAD_PASSWORD }}
-          STAGES: ${{ inputs.k6_stages }}
-        run: k6 run --summary-export=k6-${{ matrix.scenario }}.json load/k6/${{ matrix.scenario }}.js
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: k6-${{ matrix.scenario }}
-          path: k6-${{ matrix.scenario }}.json
-
-  zap:
-    name: OWASP ZAP
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+          POSTGRES_PASSWORD: staging
+          POSTGRES_DB: pawly_staging
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 20
+    env:
+      # Development mode only to allow the MOCK payment provider; logs stay quiet like production.
+      NODE_ENV: development
+      LOG_LEVEL: warn
+      PORT: '3000'
+      DATABASE_URL: postgresql://postgres:staging@localhost:5432/pawly_staging?schema=public&connection_limit=20
+      REDIS_HOST: localhost
+      REDIS_PORT: '6379'
+      THROTTLE_LIMIT: '100000' # k6 runs every virtual user from one IP
+      SWAGGER_ENABLED: 'true'
+      PUBLIC_BASE_URL: http://localhost:3000
+      BASE_URL: http://localhost:3000
+      STAGES: ${{ inputs.k6_stages }}
     steps:
       - uses: actions/checkout@v4
-      - name: Wake the service
-        run: curl -fsS --retry 10 --retry-delay 10 --retry-all-errors "$TARGET/api/health/ready" > /dev/null
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Throwaway secrets for this run
+        run: |
+          for name in JWT_ACCESS_SECRET:48 DATA_ENCRYPTION_KEY:32; do
+            value=$(openssl rand -base64 "${name#*:}")
+            echo "::add-mask::$value"
+            echo "${name%%:*}=$value" >> "$GITHUB_ENV"
+          done
+          password=$(openssl rand -hex 12)
+          echo "::add-mask::$password"
+          echo "LOAD_PASSWORD=$password" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Migrate and seed
+        run: npx prisma migrate deploy && npm run db:seed
+        env:
+          SEED_PASSWORD: ${{ env.LOAD_PASSWORD }}
+      - run: npm run build
+      - name: Start the API
+        run: |
+          nohup node dist/main > api.log 2>&1 &
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors "$BASE_URL/api/health/ready" > /dev/null
+      - uses: grafana/setup-k6-action@v1
+      - name: k6 today
+        id: today
+        if: ${{ !cancelled() }}
+        run: k6 run --summary-export=k6-today.json load/k6/today.js
+      - name: k6 booking
+        id: booking
+        if: ${{ !cancelled() }}
+        run: k6 run --summary-export=k6-booking.json load/k6/booking.js
+      - name: k6 checkout
+        id: checkout
+        if: ${{ !cancelled() }}
+        run: k6 run --summary-export=k6-checkout.json load/k6/checkout.js
+      - name: k6 chat
+        id: chat
+        if: ${{ !cancelled() }}
+        run: k6 run --summary-export=k6-chat.json load/k6/chat.js
       - name: ZAP baseline scan
-        if: inputs.zap_mode != 'api'
+        if: ${{ !cancelled() && inputs.zap_mode != 'api' }}
         uses: zaproxy/action-baseline@v0.14.0
         with:
-          target: ${{ env.TARGET }}/api/docs-json
+          target: http://localhost:3000/api/docs-json
           rules_file_name: security/zap-rules.tsv
           allow_issue_writing: false
           artifact_name: zap-baseline
       - name: ZAP API scan (active)
-        if: inputs.zap_mode == 'api'
+        if: ${{ !cancelled() && inputs.zap_mode == 'api' }}
         uses: zaproxy/action-api-scan@v0.9.0
         with:
-          target: ${{ env.TARGET }}/api/docs-json
+          target: http://localhost:3000/api/docs-json
           format: openapi
           rules_file_name: security/zap-rules.tsv
           allow_issue_writing: false
           artifact_name: zap-api
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo '| Scenario | p95 (ms) | Failed requests | Checks passed |'
+            echo '|---|---|---|---|'
+            for s in today booking checkout chat; do
+              [ -f "k6-$s.json" ] || { echo "| $s | not run | | |"; continue; }
+              jq -r --arg s "$s" '"| \($s) | \(.metrics.http_req_duration["p(95)"] | floor) | \(.metrics.http_req_failed.value * 100 | . * 100 | floor / 100)% | \(.metrics.checks.value * 100 | . * 100 | floor / 100)% |"' "k6-$s.json"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-results
+          path: |
+            k6-*.json
+            api.log
 
   report:
     name: Open an issue on failure
-    needs: [audit, k6, zap]
+    needs: [audit, staging]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     steps:

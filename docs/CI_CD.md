@@ -71,8 +71,8 @@ These need the owner's credentials, so they are not automated:
      hook_) and `BACKUP_DATABASE_URL` (read-only role, for `backup.yml`). Required reviewers once available.
    - `sandbox`: provider sandbox credentials (see [TESTING.md](TESTING.md#provider-sandbox-tests)).
 2. **Repository secrets/variables** for manual deploy and rollback: secret `RENDER_API_KEY`
-   (_Render → Account settings → API keys_), variable `RENDER_SERVICE_ID` (`srv-...`). For the nightly
-   load test, secret `LOAD_PASSWORD`.
+   (_Render → Account settings → API keys_), variable `RENDER_SERVICE_ID` (`srv-...`). The nightly
+   load test needs no secret: it seeds its own throwaway stack.
 3. **Branch protection** on `main`: require a pull request with 1 approval, require the status
    check **CI passed**, require branches to be up to date, and allow squash merging only.
 4. **Render**: sync the Blueprint once so `autoDeployTrigger: checksPass` applies.
