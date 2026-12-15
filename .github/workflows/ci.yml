@@ -150,6 +150,8 @@ jobs:
           npx prisma generate
           npm run build
           npx ts-node --transpile-only scripts/export-openapi.ts openapi-head.json
+      - name: Swagger is complete (summary and 2xx response on every operation)
+        run: node scripts/check-openapi.mjs openapi-head.json
       - name: oasdiff (fails on breaking changes)
         run: |
           docker run --rm -v "$PWD:/specs" tufin/oasdiff:latest changelog /specs/openapi-base.json /specs/openapi-head.json || true

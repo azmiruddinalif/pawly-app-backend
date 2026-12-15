@@ -81,6 +81,7 @@ export class CouponsAdminController {
     message: 'Coupons retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List platform coupons' })
   list(
     @Query('sellerId', new ParseUUIDPipe({ optional: true })) sellerId?: string,
   ): Promise<CouponDto[]> {
@@ -95,6 +96,7 @@ export class CouponsAdminController {
     description: 'Coupon',
     message: 'Coupon created',
   })
+  @ApiOperation({ summary: 'Create a platform coupon' })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateCouponDto): Promise<CouponDto> {
     return this.coupons.create(dto, user.userId);
   }
@@ -107,6 +109,7 @@ export class CouponsAdminController {
     description: 'Coupon',
     message: 'Coupon updated',
   })
+  @ApiOperation({ summary: 'Update a platform coupon' })
   update(
     @CurrentUser() user: AuthUser,
     @Param('couponId', new ParseUUIDPipe()) couponId: string,

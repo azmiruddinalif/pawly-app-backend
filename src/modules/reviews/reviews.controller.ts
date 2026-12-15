@@ -69,6 +69,7 @@ export class PublicReviewsController {
     description: 'Reviews',
     message: 'Reviews retrieved',
   })
+  @ApiOperation({ summary: "A product's published reviews" })
   product(
     @Param('productId', UUID) id: string,
     @Query() query: ReviewQueryDto,
@@ -84,6 +85,7 @@ export class PublicReviewsController {
     description: 'Reviews',
     message: 'Reviews retrieved',
   })
+  @ApiOperation({ summary: "A seller's published reviews" })
   seller(
     @Param('sellerId', UUID) id: string,
     @Query() query: ReviewQueryDto,
@@ -144,6 +146,7 @@ export class ReviewsController {
     message: 'Reviews retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'Reviews you have written' })
   mine(@CurrentUser() user: AuthUser): Promise<ReviewDto[]> {
     return this.reviews.mine(user.userId);
   }
@@ -171,6 +174,7 @@ export class ReviewsController {
     description: 'Deleted',
     message: 'Review deleted',
   })
+  @ApiOperation({ summary: 'Delete one of your reviews' })
   async remove(@CurrentUser() user: AuthUser, @Param('reviewId', UUID) id: string): Promise<null> {
     await this.reviews.remove(user.userId, id);
     return null;

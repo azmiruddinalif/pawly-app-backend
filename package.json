@@ -25,6 +25,7 @@
     "test:integration": "jest --config ./test/integration/jest-integration.json --runInBand",
     "test:sandbox": "jest --config ./test/sandbox/jest-sandbox.json --runInBand",
     "openapi:export": "ts-node --transpile-only scripts/export-openapi.ts openapi.json",
+    "openapi:check": "npm run openapi:export && node scripts/check-openapi.mjs openapi.json",
     "smoke": "node scripts/smoke-test.mjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",

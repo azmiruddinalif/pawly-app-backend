@@ -169,6 +169,7 @@ export class VetProfileController {
     message: 'Chambers retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List your chambers' })
   chambers(@CurrentUser() user: AuthUser): Promise<VetChamberDto[]> {
     return this.vets.listChambers(user.userId);
   }
@@ -192,6 +193,7 @@ export class VetProfileController {
     description: 'Chamber',
     message: 'Chamber updated',
   })
+  @ApiOperation({ summary: 'Update one of your chambers' })
   updateChamber(
     @CurrentUser() user: AuthUser,
     @Param('chamberId', UUID) chamberId: string,
@@ -208,6 +210,7 @@ export class VetProfileController {
     description: 'Removed',
     message: 'Chamber removed',
   })
+  @ApiOperation({ summary: 'Remove one of your chambers' })
   async removeChamber(
     @CurrentUser() user: AuthUser,
     @Param('chamberId', UUID) chamberId: string,
@@ -224,6 +227,7 @@ export class VetProfileController {
     message: 'Availability retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'Your weekly availability rules' })
   availability(@CurrentUser() user: AuthUser): Promise<AvailabilityRuleDto[]> {
     return this.vets.getAvailability(user.userId);
   }
@@ -254,6 +258,7 @@ export class VetProfileController {
     message: 'Leaves retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List your leave days' })
   leaves(@CurrentUser() user: AuthUser): Promise<LeaveDto[]> {
     return this.vets.listLeaves(user.userId);
   }
@@ -279,6 +284,7 @@ export class VetProfileController {
     description: 'Removed',
     message: 'Leave removed',
   })
+  @ApiOperation({ summary: 'Remove a leave day' })
   async removeLeave(
     @CurrentUser() user: AuthUser,
     @Param('leaveId', UUID) leaveId: string,
@@ -339,6 +345,7 @@ export class VetProfileController {
     message: 'Invoices retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'Your subscription invoices' })
   async invoices(@CurrentUser() user: AuthUser): Promise<InvoiceDto[]> {
     const vet = await this.vets.requireOwnProfile(user.userId);
     return this.billing.invoices({ vetProfileId: vet.id });
