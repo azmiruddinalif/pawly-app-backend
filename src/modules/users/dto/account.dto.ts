@@ -16,6 +16,13 @@ export class RequestDeletionDto {
   reason?: string;
 }
 
+export class PhoneVerificationSentDto {
+  /** The number on your profile the code was sent to @example "+8801712345678" */
+  phone!: string;
+  /** Seconds until the code expires @example 600 */
+  expiresInSeconds!: number;
+}
+
 export class DeletionStatusDto {
   deletionRequestedAt!: Date;
   /** After this date the account is permanently anonymised. Signing in before then cancels it. */

@@ -159,6 +159,7 @@ export class PaymentsAdminController {
     description: 'Payout',
     message: 'Payout processing',
   })
+  @ApiOperation({ summary: 'Mark a payout as processing' })
   processing(
     @CurrentUser() user: AuthUser,
     @Param('payoutId', UUID) payoutId: string,
@@ -174,6 +175,7 @@ export class PaymentsAdminController {
     description: 'Payout',
     message: 'Payout marked paid',
   })
+  @ApiOperation({ summary: 'Mark a payout as paid' })
   paid(
     @CurrentUser() user: AuthUser,
     @Param('payoutId', UUID) payoutId: string,
@@ -190,6 +192,7 @@ export class PaymentsAdminController {
     description: 'Payout',
     message: 'Payout marked failed',
   })
+  @ApiOperation({ summary: 'Mark a payout as failed' })
   failed(
     @CurrentUser() user: AuthUser,
     @Param('payoutId', UUID) payoutId: string,

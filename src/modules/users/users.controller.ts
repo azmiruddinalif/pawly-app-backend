@@ -23,6 +23,7 @@ import { AccountLifecycleService } from './account-lifecycle.service';
 import {
   DataExportDto,
   DeletionStatusDto,
+  PhoneVerificationSentDto,
   RequestDeletionDto,
   VerifyPhoneDto,
 } from './dto/account.dto';
@@ -117,10 +118,13 @@ export class UsersController {
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Code sent by SMS')
   @ApiOperation({ summary: 'Send a code to verify the phone number on your profile' })
+  @ApiEnvelopedResponse(PhoneVerificationSentDto, {
+    status: HttpStatus.OK,
+    description: 'Code sent',
+    message: 'Code sent by SMS',
+  })
   @ApiErrorResponse(HttpStatus.CONFLICT, 'PHONE_ALREADY_VERIFIED')
-  sendPhoneVerification(
-    @CurrentUser() user: AuthUser,
-  ): Promise<{ phone: string; expiresInSeconds: number }> {
+  sendPhoneVerification(@CurrentUser() user: AuthUser): Promise<PhoneVerificationSentDto> {
     return this.lifecycle.sendPhoneVerification(user.userId);
   }
 

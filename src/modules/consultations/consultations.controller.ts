@@ -57,6 +57,7 @@ export class ConsultationsController {
     description: 'Consultation',
     message: 'Consultation retrieved',
   })
+  @ApiOperation({ summary: 'Consultation details' })
   get(
     @CurrentUser() user: AuthUser,
     @Param('consultationId', UUID) id: string,
@@ -123,6 +124,7 @@ export class ConsultationsController {
   @Post('consultations/:consultationId/read')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Marked as read')
+  @ApiOperation({ summary: 'Mark consultation messages as read' })
   async read(
     @CurrentUser() user: AuthUser,
     @Param('consultationId', UUID) id: string,
@@ -212,6 +214,7 @@ export class ConsultationsController {
     message: 'Prescriptions retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: "A pet's prescriptions" })
   petPrescriptions(
     @CurrentUser() user: AuthUser,
     @Param('petId', UUID) petId: string,
