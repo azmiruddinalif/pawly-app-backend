@@ -1,12 +1,14 @@
 # Backend CD (KAN-239). See docs/CI_CD.md for the one-time setup.
 #
-# - Merge to main → CI passes → image pushed to GHCR (sha + main tags) → Render deploys staging
+# One Render service (pawly-api) is the live environment until a separate staging service exists.
+# - Merge to main → CI passes → image pushed to GHCR (sha + main tags) → Render auto-deploys
 #   ("deploy after checks pass", render.yaml) → this workflow waits for the new commit to be live
 #   and runs the smoke test.
-# - GitHub release (tag vX.Y.Z) → image tagged with the version → production deploy, gated by the
-#   `production` environment's required reviewers → smoke test.
+# - GitHub release (tag vX.Y.Z), published by hand → image tagged with the version → the release
+#   commit is deployed (deploy hook if configured, otherwise it is already live from main) → smoke test.
 # - Actions → CD → Run workflow → action "rollback": Render redeploys the previous successful
-#   build (no rebuild, about a minute) and the smoke test runs.
+#   build (no rebuild, about a minute) and the smoke test runs. The Render dashboard's Rollback
+#   button does the same without an API key.
 name: CD
 
 on:
@@ -25,14 +27,15 @@ on:
         default: rollback
       environment:
         type: choice
-        options: [staging, production]
-        default: staging
+        options: [production]
+        default: production
       ref:
         description: Commit SHA or tag to deploy (action "deploy" only)
         required: false
 
+# Every job deploys the same service, so runs queue instead of racing each other.
 concurrency:
-  group: cd-${{ github.event.inputs.environment || (github.event_name == 'release' && 'production') || 'staging' }}
+  group: cd-pawly-api
   cancel-in-progress: false
 
 permissions:
@@ -41,6 +44,8 @@ permissions:
 
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/pawly-app-backend
+  # Live URL of pawly-api. Set the PRODUCTION_URL variable to move it without editing this file.
+  DEPLOY_URL: ${{ vars.PRODUCTION_URL || 'https://pawly-api-1242.onrender.com' }}
 
 jobs:
   image:
@@ -84,15 +89,15 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  staging:
-    name: Verify staging
+  verify:
+    name: Verify auto-deploy
     needs: image
     if: github.event_name == 'workflow_run'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
-      name: staging
-      url: ${{ vars.STAGING_URL || 'https://pawly-api-1242.onrender.com' }}
+      name: production
+      url: ${{ env.DEPLOY_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -105,7 +110,7 @@ jobs:
           WAIT_SECONDS: '900'
           SMOKE_USERNAME: ${{ vars.SMOKE_USERNAME }}
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
-        run: node scripts/smoke-test.mjs "${{ vars.STAGING_URL || 'https://pawly-api-1242.onrender.com' }}"
+        run: node scripts/smoke-test.mjs "$DEPLOY_URL"
 
   production:
     name: Deploy production
@@ -113,10 +118,11 @@ jobs:
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # Required reviewers on this environment make this a manual approval step.
+    # Publishing the release is the manual approval: only maintainers can publish one.
+    # (Required reviewers on the environment add a second gate on paid or public repos.)
     environment:
       name: production
-      url: ${{ vars.PRODUCTION_URL }}
+      url: ${{ env.DEPLOY_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -128,8 +134,10 @@ jobs:
           SHA: ${{ needs.image.outputs.sha }}
         run: |
           if [ -z "$HOOK" ]; then
-            echo "::error::Set the RENDER_DEPLOY_HOOK secret on the production environment (docs/CI_CD.md)."
-            exit 1
+            # Releases are cut from main, which Render already auto-deploys; the smoke test below
+            # fails if the release commit is not the one live.
+            echo "No RENDER_DEPLOY_HOOK: checking that auto-deploy already put ${SHA} live."
+            exit 0
           fi
           # Git-backed services take ?ref=<commit>; migrations run before the new instance takes traffic.
           curl --fail --silent --show-error -X POST "${HOOK}&ref=${SHA}"
@@ -139,7 +147,7 @@ jobs:
           WAIT_SECONDS: '1200'
           SMOKE_USERNAME: ${{ vars.SMOKE_USERNAME }}
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
-        run: node scripts/smoke-test.mjs "${{ vars.PRODUCTION_URL }}"
+        run: node scripts/smoke-test.mjs "$DEPLOY_URL"
 
   manual:
     name: ${{ github.event.inputs.action }} ${{ github.event.inputs.environment }}
@@ -187,6 +195,4 @@ jobs:
           WAIT_SECONDS: '900'
           SMOKE_USERNAME: ${{ vars.SMOKE_USERNAME }}
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
-        run: |
-          url="${{ github.event.inputs.environment == 'production' && vars.PRODUCTION_URL || vars.STAGING_URL || 'https://pawly-api-1242.onrender.com' }}"
-          node scripts/smoke-test.mjs "$url"
+        run: node scripts/smoke-test.mjs "$DEPLOY_URL"

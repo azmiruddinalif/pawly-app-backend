@@ -5,10 +5,10 @@
 ```
 PR ──► CI (ci.yml) ──► review + "CI passed" ──► squash merge to main
                                                   │
-main ──► CI ──► CD (cd.yml): image → ghcr.io ──► Render auto-deploys staging once checks pass
+main ──► CI ──► CD (cd.yml): image → ghcr.io ──► Render auto-deploys pawly-api once checks pass
                                                   └► smoke test waits for the new commit
-release vX.Y.Z ──► CD: versioned image ──► production (manual approval) ──► smoke test
-manual ──► CD: deploy a ref / roll back to the previous deploy, then smoke test
+release vX.Y.Z (published by hand) ──► CD: versioned image ──► release commit live ──► smoke test
+manual ──► CD or Render dashboard: roll back to the previous deploy, then smoke test
 ```
 
 ## CI (`.github/workflows/ci.yml`)
@@ -35,17 +35,25 @@ version or with a `!` commit (`feat(api)!: ...`). Never weaken the check.
 
 ## CD (`.github/workflows/cd.yml`)
 
-- **Staging**: Render deploys `main` automatically, but only after the commit's checks pass
+**Environments today**: one Render service, `pawly-api` (https://pawly-api-1242.onrender.com), is the live
+environment; there is no separate staging service yet (a second database needs a paid Render plan).
+When one is added, point the `PRODUCTION_URL` variable at it and give it a deploy hook.
+
+- **Merge to main**: Render deploys `main` automatically, but only after the commit's checks pass
   (`autoDeployTrigger: checksPass` in `render.yaml`). The CD workflow builds and pushes
   `ghcr.io/<owner>/pawly-app-backend:sha-<sha>` and `:main`, then runs `scripts/smoke-test.mjs`. The smoke test
   waits until `/api/health/live` reports the new commit, then checks readiness, the OpenAPI spec, public
   reads, auth enforcement and, if configured, a real login.
-- **Production**: publish a GitHub release (`vX.Y.Z`). The image is tagged `X.Y.Z` and `X.Y`, and the
-  `production` environment waits for a required reviewer. It then triggers the Render deploy hook for that
-  exact commit and runs the smoke test.
-- **Rollback**: _Actions → CD → Run workflow_ with `action: rollback` and the environment.
-  This calls the Render API to roll back to the previous successful deploy, then smoke-tests it.
-  `action: deploy` with a `ref` redeploys a specific commit.
+- **Release**: publish a GitHub release (`vX.Y.Z`) from a commit on `main`. Publishing is the manual
+  approval (only maintainers can). The image is tagged `X.Y.Z` and `X.Y`; if the `RENDER_DEPLOY_HOOK`
+  secret is set, the workflow deploys that exact commit, otherwise it confirms auto-deploy already put it
+  live. Then it runs the smoke test. Required reviewers on the `production` environment add a second
+  gate once the repository is public or on a paid plan.
+- **Rollback** (measured: 73 seconds from click to the previous version serving traffic):
+  _Render → pawly-api → Events → previous deploy → Rollback_, or _Actions → CD → Run workflow_ with
+  `action: rollback` (needs `RENDER_API_KEY`). Both reuse the previous build, so nothing is rebuilt.
+  Rolling back turns Render Auto-Deploy off; turn it back on (_Settings → Auto-Deploy → After CI
+  checks pass_) once the fix is merged. `action: deploy` with a `ref` redeploys a specific commit.
 - **Database migrations** run in the container before the app starts (`prisma migrate deploy`).
   Migrations must be backward compatible with the previous release so that rollback stays safe:
   expand first, then contract in a later release.
@@ -55,10 +63,10 @@ version or with a `!` commit (`feat(api)!: ...`). Never weaken the check.
 These need the owner's credentials, so they are not automated:
 
 1. **Environments** (_Settings → Environments_):
-   - `staging`: variables `STAGING_URL` and `SMOKE_USERNAME` (for example `demo_parent`), secret `SMOKE_PASSWORD`.
-   - `production`: **required reviewers** (manual approval), variable `PRODUCTION_URL`, secrets
-     `RENDER_DEPLOY_HOOK` (_Render → service → Settings → Deploy hook_), `SMOKE_PASSWORD`,
-     `BACKUP_DATABASE_URL` (read-only role, for `backup.yml`).
+   - `production` (used by every CD job): optional variables `PRODUCTION_URL` (defaults to the
+     pawly-api URL) and `SMOKE_USERNAME` (for example `demo_parent`); optional secrets `SMOKE_PASSWORD`
+     (adds a real login to the smoke test), `RENDER_DEPLOY_HOOK` (_Render → service → Settings → Deploy
+     hook_) and `BACKUP_DATABASE_URL` (read-only role, for `backup.yml`). Required reviewers once available.
    - `sandbox`: provider sandbox credentials (see [TESTING.md](TESTING.md#provider-sandbox-tests)).
 2. **Repository secrets/variables** for manual deploy and rollback: secret `RENDER_API_KEY`
    (_Render → Account settings → API keys_), variable `RENDER_SERVICE_ID` (`srv-...`). For the nightly
