@@ -90,7 +90,9 @@ jobs:
         ports: ['5433:5432']
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
     env:
-      DATABASE_URL: postgresql://postgres:source@localhost:5432/pawly
+      # A database created after start-up, so it holds only what the migrations create (PostGIS), like
+      # production and Neon. The image's own POSTGRES_DB also gets postgis_topology and tiger installed.
+      DATABASE_URL: postgresql://postgres:source@localhost:5432/pawly_app
       SEED_PASSWORD: rehearsal-only-password
     steps:
       - uses: actions/checkout@v4
@@ -106,7 +108,9 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
       - run: npm ci
       - name: Seed the source database
-        run: npx prisma migrate deploy && npm run db:seed
+        run: |
+          "$PG_BIN/psql" postgresql://postgres:source@localhost:5432/pawly -qc 'CREATE DATABASE pawly_app'
+          npx prisma migrate deploy && npm run db:seed
       - name: Back up
         run: PATH=$PG_BIN:$PATH ./scripts/db-backup.sh rehearsal.dump
       - name: Restore twice (fresh, then over itself) and compare every table
