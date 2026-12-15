@@ -216,7 +216,8 @@ export class CheckoutService implements OnModuleInit {
     try {
       ({ groupId, orderIds } = await this.prisma.$transaction(async (tx) => {
         // Reserve (online) or take (COD) stock; the conditional update fails if someone got there first.
-        for (const line of lines) {
+        // Rows are locked in variant-id order so concurrent checkouts and releases can't deadlock.
+        for (const line of [...lines].sort((a, b) => byId(a.variantId, b.variantId))) {
           const updated = isCod
             ? await tx.$executeRaw`UPDATE product_variants SET stock = stock - ${line.quantity}, updated_at = now() WHERE id = ${line.variantId}::uuid AND stock - reserved >= ${line.quantity}`
             : await tx.$executeRaw`UPDATE product_variants SET reserved = reserved + ${line.quantity}, updated_at = now() WHERE id = ${line.variantId}::uuid AND stock - reserved >= ${line.quantity}`;
@@ -563,16 +564,20 @@ export class CheckoutService implements OnModuleInit {
           note: `Paid with ${payment.provider}`,
         },
       });
-      for (const item of order.items) {
-        await tx.productVariant.update({
-          where: { id: item.variantId },
-          data: { stock: { decrement: item.quantity }, reserved: { decrement: item.quantity } },
-        });
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { soldCount: { increment: item.quantity } },
-        });
-      }
+    }
+    // Lock variant rows, then product rows, each in id order, so concurrent payments can't deadlock.
+    const items = group.orders.flatMap((order) => order.items);
+    for (const [variantId, quantity] of sumBy(items, 'variantId')) {
+      await tx.productVariant.update({
+        where: { id: variantId },
+        data: { stock: { decrement: quantity }, reserved: { decrement: quantity } },
+      });
+    }
+    for (const [productId, quantity] of sumBy(items, 'productId')) {
+      await tx.product.update({
+        where: { id: productId },
+        data: { soldCount: { increment: quantity } },
+      });
     }
     await tx.checkoutGroup.update({
       where: { id: group.id },
@@ -740,6 +745,7 @@ export class CheckoutService implements OnModuleInit {
         where: { checkoutGroupId: groupId, status: OrderStatus.PLACED, isCashOnDelivery: false },
         include: { items: true },
       });
+      const released: { variantId: string; quantity: number }[] = [];
       for (const order of orders) {
         const claimed = await tx.order.updateMany({
           where: { id: order.id, status: OrderStatus.PLACED },
@@ -749,9 +755,11 @@ export class CheckoutService implements OnModuleInit {
         await tx.orderEvent.create({
           data: { orderId: order.id, status: OrderStatus.CANCELLED, note: reason },
         });
-        for (const item of order.items) {
-          await tx.$executeRaw`UPDATE product_variants SET reserved = GREATEST(0, reserved - ${item.quantity}) WHERE id = ${item.variantId}::uuid`;
-        }
+        released.push(...order.items);
+      }
+      // One update per variant, in id order, so this can't deadlock with a checkout or another release.
+      for (const [variantId, quantity] of sumBy(released, 'variantId')) {
+        await tx.$executeRaw`UPDATE product_variants SET reserved = GREATEST(0, reserved - ${quantity}) WHERE id = ${variantId}::uuid`;
       }
       await tx.checkoutGroup.update({
         where: { id: groupId },
@@ -823,4 +831,16 @@ export class CheckoutService implements OnModuleInit {
     }
     throw new Error('Could not allocate an order number');
   }
+}
+
+const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Totals quantity per key, sorted by key: a fixed row-lock order for stock updates. */
+function sumBy<K extends 'variantId' | 'productId'>(
+  items: ({ quantity: number } & Record<K, string>)[],
+  key: K,
+): [string, number][] {
+  const totals = new Map<string, number>();
+  for (const item of items) totals.set(item[key], (totals.get(item[key]) ?? 0) + item.quantity);
+  return [...totals].sort(([a], [b]) => byId(a, b));
 }

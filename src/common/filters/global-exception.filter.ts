@@ -13,6 +13,16 @@ import { type ApiErrorResponse } from '../http/api-response';
 
 const INTERNAL_ERROR_MESSAGE = 'An unexpected error occurred';
 
+/** Seconds a client should wait before retrying a 503 caused by database saturation. */
+const BUSY_RETRY_AFTER_SECONDS = '2';
+
+/**
+ * Prisma codes for a saturated database: no pooled connection free in time (P2024) or a
+ * transaction that could not start or ran out of time (P2028). Nothing was committed, so the
+ * client can safely retry; that is a 503, not a 500 bug.
+ */
+const BUSY_PRISMA_CODES = new Set(['P2024', 'P2028']);
+
 interface HttpExceptionBody {
   message?: string | string[];
   error?: string;
@@ -36,7 +46,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         .emit('exception', body);
       return;
     }
-    host.switchToHttp().getResponse<Response>().status(body.statusCode).json(body);
+    const response = host.switchToHttp().getResponse<Response>();
+    if (body.error === 'SERVICE_BUSY') response.setHeader('Retry-After', BUSY_RETRY_AFTER_SECONDS);
+    response.status(body.statusCode).json(body);
   }
 
   private fromHttpException(exception: HttpException): ApiErrorResponse {
@@ -85,6 +97,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
    */
   private fromPrismaError(exception: unknown): ApiErrorResponse | null {
     if (!(exception instanceof Prisma.PrismaClientKnownRequestError)) return null;
+    if (BUSY_PRISMA_CODES.has(exception.code)) {
+      this.logger.warn(`Database busy (${exception.code}): ${exception.message.split('\n').pop()}`);
+      return {
+        success: false,
+        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+        error: 'SERVICE_BUSY',
+        message: 'The service is busy. Please try again in a moment.',
+      };
+    }
     const known: Record<string, [HttpStatus, string, string]> = {
       P2025: [HttpStatus.NOT_FOUND, 'NOT_FOUND', 'The requested resource was not found'],
       P2002: [HttpStatus.CONFLICT, 'CONFLICT', 'The resource already exists'],

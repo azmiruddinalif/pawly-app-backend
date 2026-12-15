@@ -9,14 +9,20 @@ import { Prisma } from '@prisma/client';
 import { AppException } from '../exceptions/app.exception';
 import { GlobalExceptionFilter } from './global-exception.filter';
 
-function createHost(): { host: ArgumentsHost; status: jest.Mock; json: jest.Mock } {
+function createHost(): {
+  host: ArgumentsHost;
+  status: jest.Mock;
+  json: jest.Mock;
+  setHeader: jest.Mock;
+} {
   const json = jest.fn();
   const status = jest.fn().mockReturnValue({ json });
+  const setHeader = jest.fn();
   const host = {
     getType: () => 'http',
-    switchToHttp: () => ({ getResponse: () => ({ status }) }),
+    switchToHttp: () => ({ getResponse: () => ({ status, setHeader }) }),
   } as unknown as ArgumentsHost;
-  return { host, status, json };
+  return { host, status, json, setHeader };
 }
 
 describe('GlobalExceptionFilter', () => {
@@ -116,7 +122,21 @@ describe('GlobalExceptionFilter', () => {
     );
   });
 
+  it.each(['P2024', 'P2028'])('answers a saturated database (%s) with a retryable 503', (code) => {
+    const { host, status, json, setHeader } = createHost();
+    filter.catch(prismaError(code), host);
+    expect(status).toHaveBeenCalledWith(503);
+    expect(setHeader).toHaveBeenCalledWith('Retry-After', '2');
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 503, error: 'SERVICE_BUSY' }),
+    );
+  });
+
   it('keeps other Prisma errors as an opaque 500', () => {
+    const { host: busyHost, setHeader } = createHost();
+    filter.catch(prismaError('P1001'), busyHost);
+    expect(setHeader).not.toHaveBeenCalled();
+
     const { host, status, json } = createHost();
     filter.catch(prismaError('P1001'), host);
     expect(status).toHaveBeenCalledWith(500);

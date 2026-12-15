@@ -54,6 +54,8 @@ export default function ({ token, variants, addressId }) {
     '/checkout',
     { addressId, provider: 'MOCK', idempotencyKey: uuid() },
     'checkout',
+    // Same race as below: count CART_EMPTY (400) as expected here only, not in http_req_failed.
+    { responseCallback: http.expectedStatuses({ min: 200, max: 399 }, 400, 409) },
   );
   // 409/400: another VU emptied the shared cart between add and checkout (all VUs share one account).
   ok(result, 'checkout', [201, 400, 409]);
