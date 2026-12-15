@@ -15,15 +15,15 @@ manual ──► CD or Render dashboard: roll back to the previous deploy, then 
 
 Runs on every pull request and every push to `main`. Typical duration is 6 to 9 minutes, with jobs in parallel.
 
-| Job                           | Checks                                                                                                                                |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Lint, format, types, build    | ESLint, Prettier, `tsc --noEmit`, `nest build`, `prisma validate`                                                                     |
-| Unit tests + coverage         | `npm run test:cov`. The 80% gate on critical modules fails the build. Posts a coverage comment on the PR                              |
-| E2E + integration             | `test:e2e` and `test:integration` (Postgres/PostGIS + Redis in Docker)                                                                |
-| OpenAPI breaking changes (PR) | Exports the spec from the base and head branches. `oasdiff breaking --fail-on ERR` blocks removed endpoints, fields or narrowed types |
-| Secret scan                   | gitleaks over the history in the push or PR                                                                                           |
-| Conventional commits (PR)     | commitlint on the PR title (the squash commit message) and the PR commits                                                             |
-| **CI passed**                 | Aggregate job. This is the single required status check                                                                               |
+| Job                           | Checks                                                                                                                                                                                                                                                   |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lint, format, types, build    | ESLint, Prettier, `tsc --noEmit`, `nest build`, `prisma validate`                                                                                                                                                                                        |
+| Unit tests + coverage         | `npm run test:cov`. The 80% gate on critical modules fails the build. Posts a coverage comment on the PR                                                                                                                                                 |
+| E2E + integration             | `test:e2e` and `test:integration` (Postgres/PostGIS + Redis in Docker)                                                                                                                                                                                   |
+| OpenAPI breaking changes (PR) | Exports the spec from the base and head branches. `oasdiff breaking --fail-on ERR` blocks removed endpoints, fields or narrowed types. `scripts/check-openapi.mjs` keeps Swagger complete: every operation needs a summary and a documented 2xx response |
+| Secret scan                   | gitleaks over the history in the push or PR                                                                                                                                                                                                              |
+| Conventional commits (PR)     | commitlint on the PR title (the squash commit message) and the PR commits                                                                                                                                                                                |
+| **CI passed**                 | Aggregate job. This is the single required status check                                                                                                                                                                                                  |
 
 Superseded PR runs are cancelled. Main-branch runs always finish.
 

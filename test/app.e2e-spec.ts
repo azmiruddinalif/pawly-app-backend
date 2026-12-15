@@ -1,6 +1,7 @@
 import { type NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import packageJson from '../package.json';
 import { type App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { configureApplication } from '../src/app.setup';
@@ -164,7 +165,7 @@ describe('Application (e2e)', () => {
         components: { securitySchemes: Record<string, unknown> };
       };
 
-      expect(document.info).toMatchObject({ title: 'Pawly API', version: '1.0.0' });
+      expect(document.info).toMatchObject({ title: 'Pawly API', version: packageJson.version });
       expect(Object.keys(document.paths)).toEqual(
         expect.arrayContaining(['/api/health/live', '/api/health/ready']),
       );

@@ -35,6 +35,7 @@ published by Compose (`POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`).
 | `npm run test:sandbox`            | Payment, SMS and courier provider sandboxes (needs credentials)          |
 | `npm run db:seed` / `db:reset`    | Seed demo accounts and data (idempotent) / wipe and reseed               |
 | `npm run openapi:export`          | Write `openapi.json` from the compiled app                               |
+| `npm run openapi:check`           | Export and fail if any endpoint lacks a Swagger summary or 2xx response  |
 | `npm run smoke`                   | Post-deploy smoke test against `BASE_URL`                                |
 
 ## Quality gates

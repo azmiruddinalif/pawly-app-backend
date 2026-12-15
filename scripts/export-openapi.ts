@@ -31,13 +31,20 @@ async function main(): Promise<void> {
   const { ErrorResponseDto } = (await import(
     `${root}/common/swagger/api-responses`
   )) as typeof import('../src/common/swagger/api-responses');
+  const { apiVersion } = (await import(
+    `${root}/config/swagger.config`
+  )) as typeof import('../src/config/swagger.config');
 
-  const app = await NestFactory.create(AppModule, { preview: true, logger: false, abortOnError: false });
+  const app = await NestFactory.create(AppModule, {
+    preview: true,
+    logger: false,
+    abortOnError: false,
+  });
   app.setGlobalPrefix(API_PREFIX);
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: DEFAULT_API_VERSION });
   const config = new DocumentBuilder()
     .setTitle('Pawly API')
-    .setVersion('1.0.0')
+    .setVersion(apiVersion())
     .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' })
     .build();
   const document = SwaggerModule.createDocument(app, config, { extraModels: [ErrorResponseDto] });
@@ -46,7 +53,9 @@ async function main(): Promise<void> {
     (count, path) => count + Object.keys(path).length,
     0,
   );
-  console.log(`Wrote ${output}: ${Object.keys(document.paths).length} paths, ${operations} operations`);
+  console.log(
+    `Wrote ${output}: ${Object.keys(document.paths).length} paths, ${operations} operations`,
+  );
   await app.close();
 }
 

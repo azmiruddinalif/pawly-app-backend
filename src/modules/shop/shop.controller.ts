@@ -128,6 +128,7 @@ export class ShopCatalogController {
     description: 'Product',
     message: 'Product retrieved',
   })
+  @ApiOperation({ summary: 'Product details by ID or slug' })
   product(@Param('idOrSlug') idOrSlug: string): Promise<ProductDetailDto> {
     return this.catalog.detail(idOrSlug);
   }
@@ -178,6 +179,7 @@ export class ShopCustomerController {
     description: 'Cart',
     message: 'Added to cart',
   })
+  @ApiOperation({ summary: 'Add a product variant to your cart' })
   addItem(@CurrentUser() user: AuthUser, @Body() dto: AddCartItemDto): Promise<CartDto> {
     return this.cart.add(user.userId, dto);
   }
@@ -205,6 +207,7 @@ export class ShopCustomerController {
     description: 'Cart',
     message: 'Removed from cart',
   })
+  @ApiOperation({ summary: 'Remove an item from your cart' })
   removeItem(
     @CurrentUser() user: AuthUser,
     @Param('itemId', UUID) itemId: string,
@@ -219,6 +222,7 @@ export class ShopCustomerController {
     description: 'Cart',
     message: 'Cart cleared',
   })
+  @ApiOperation({ summary: 'Empty your cart' })
   clearCart(@CurrentUser() user: AuthUser): Promise<CartDto> {
     return this.cart.clear(user.userId);
   }
@@ -231,6 +235,7 @@ export class ShopCustomerController {
     message: 'Addresses retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'Your delivery addresses' })
   addresses(@CurrentUser() user: AuthUser): Promise<AddressDto[]> {
     return this.cart.addresses(user.userId);
   }
@@ -242,6 +247,7 @@ export class ShopCustomerController {
     description: 'Address',
     message: 'Address saved',
   })
+  @ApiOperation({ summary: 'Add a delivery address' })
   createAddress(@CurrentUser() user: AuthUser, @Body() dto: AddressInputDto): Promise<AddressDto> {
     return this.cart.createAddress(user.userId, dto);
   }
@@ -253,6 +259,7 @@ export class ShopCustomerController {
     description: 'Address',
     message: 'Address updated',
   })
+  @ApiOperation({ summary: 'Update a delivery address' })
   updateAddress(
     @CurrentUser() user: AuthUser,
     @Param('addressId', UUID) id: string,
@@ -268,6 +275,7 @@ export class ShopCustomerController {
     description: 'Removed',
     message: 'Address removed',
   })
+  @ApiOperation({ summary: 'Delete a delivery address' })
   async removeAddress(
     @CurrentUser() user: AuthUser,
     @Param('addressId', UUID) id: string,
@@ -322,6 +330,7 @@ export class ShopCustomerController {
     message: 'Orders retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'Your orders' })
   listOrders(@CurrentUser() user: AuthUser, @Query() query: OrderQueryDto): Promise<OrderDto[]> {
     return this.orders.list(user.userId, query);
   }
@@ -393,6 +402,7 @@ export class SellerController {
     description: 'Seller',
     message: 'Seller retrieved',
   })
+  @ApiOperation({ summary: 'Your seller profile' })
   me(@CurrentUser() user: AuthUser): Promise<MySellerDto> {
     return this.sellers.mine(user.userId);
   }
@@ -404,6 +414,7 @@ export class SellerController {
     description: 'Seller',
     message: 'Seller updated',
   })
+  @ApiOperation({ summary: 'Update your seller profile' })
   update(@CurrentUser() user: AuthUser, @Body() dto: UpdateSellerDto): Promise<MySellerDto> {
     return this.sellers.update(user.userId, dto);
   }
@@ -416,6 +427,7 @@ export class SellerController {
     message: 'Team retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List shop team members' })
   members(@CurrentUser() user: AuthUser): Promise<SellerMemberDto[]> {
     return this.sellers.members(user.userId);
   }
@@ -428,6 +440,7 @@ export class SellerController {
     message: 'Member added',
     isArray: true,
   })
+  @ApiOperation({ summary: 'Add a shop team member' })
   addMember(
     @CurrentUser() user: AuthUser,
     @Body() dto: AddSellerMemberDto,
@@ -442,6 +455,7 @@ export class SellerController {
     description: 'Removed',
     message: 'Member removed',
   })
+  @ApiOperation({ summary: 'Remove a shop team member' })
   async removeMember(
     @CurrentUser() user: AuthUser,
     @Param('userId', UUID) memberId: string,
@@ -460,6 +474,7 @@ export class SellerController {
     message: 'Products retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List your products' })
   products(
     @CurrentUser() user: AuthUser,
     @Query() query: SellerProductQueryDto,
@@ -474,6 +489,7 @@ export class SellerController {
     description: 'Product',
     message: 'Product created',
   })
+  @ApiOperation({ summary: 'Create a product' })
   createProduct(
     @CurrentUser() user: AuthUser,
     @Body() dto: ProductInputDto,
@@ -488,6 +504,7 @@ export class SellerController {
     description: 'Product',
     message: 'Product retrieved',
   })
+  @ApiOperation({ summary: 'Product details' })
   product(
     @CurrentUser() user: AuthUser,
     @Param('productId', UUID) id: string,
@@ -502,6 +519,7 @@ export class SellerController {
     description: 'Product',
     message: 'Product updated',
   })
+  @ApiOperation({ summary: 'Update a product' })
   updateProduct(
     @CurrentUser() user: AuthUser,
     @Param('productId', UUID) id: string,
@@ -517,6 +535,7 @@ export class SellerController {
     description: 'Deleted',
     message: 'Product deleted',
   })
+  @ApiOperation({ summary: 'Delete a product' })
   async removeProduct(
     @CurrentUser() user: AuthUser,
     @Param('productId', UUID) id: string,
@@ -552,6 +571,7 @@ export class SellerController {
     message: 'Orders retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'Orders for your shop' })
   orderList(
     @CurrentUser() user: AuthUser,
     @Query() query: OrderQueryDto,
@@ -566,6 +586,7 @@ export class SellerController {
     description: 'Order',
     message: 'Order retrieved',
   })
+  @ApiOperation({ summary: 'Order details' })
   order(
     @CurrentUser() user: AuthUser,
     @Param('orderId', UUID) id: string,
@@ -635,6 +656,7 @@ export class SellerController {
     message: 'Coupons retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List your coupons' })
   async listCoupons(@CurrentUser() user: AuthUser): Promise<CouponDto[]> {
     const { seller } = await this.sellers.membership(user.userId);
     return this.coupons.list(seller.id);
@@ -671,6 +693,7 @@ export class SellerController {
     description: 'Coupon',
     message: 'Coupon updated',
   })
+  @ApiOperation({ summary: 'Update one of your coupons' })
   async updateCoupon(
     @CurrentUser() user: AuthUser,
     @Param('couponId', UUID) id: string,
@@ -706,6 +729,7 @@ export class ShopAdminController {
     message: 'Sellers retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List sellers' })
   sellerList(@Query() query: AdminSellerQueryDto): Promise<AdminSellerDto[]> {
     return this.sellers.adminList(query);
   }
@@ -733,6 +757,7 @@ export class ShopAdminController {
     description: 'Seller',
     message: 'Decision saved',
   })
+  @ApiOperation({ summary: 'Approve or reject a seller' })
   reviewSeller(
     @CurrentUser() user: AuthUser,
     @Param('sellerId', UUID) id: string,
@@ -750,6 +775,7 @@ export class ShopAdminController {
     message: 'Categories retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List shop categories' })
   categories(): Promise<CategoryDto[]> {
     return this.catalog.categories(true);
   }
@@ -763,6 +789,7 @@ export class ShopAdminController {
     message: 'Category created',
     isArray: true,
   })
+  @ApiOperation({ summary: 'Create a shop category' })
   createCategory(
     @CurrentUser() user: AuthUser,
     @Body() dto: CategoryInputDto,
@@ -779,6 +806,7 @@ export class ShopAdminController {
     message: 'Category updated',
     isArray: true,
   })
+  @ApiOperation({ summary: 'Update a shop category' })
   updateCategory(
     @CurrentUser() user: AuthUser,
     @Param('categoryId', UUID) id: string,
@@ -795,6 +823,7 @@ export class ShopAdminController {
     description: 'Products',
     message: 'Products retrieved',
   })
+  @ApiOperation({ summary: 'List products across sellers' })
   productList(@Query() query: AdminProductQueryDto): Promise<ProductPageDto> {
     return this.catalog.adminList(query);
   }
@@ -819,6 +848,7 @@ export class ShopAdminController {
   @Get('orders')
   @RequirePermissions('orders:read')
   @ResponseMessage('Orders retrieved')
+  @ApiOperation({ summary: 'List orders across sellers' })
   orderList(
     @Query() query: AdminOrderQueryDto,
   ): Promise<{ items: SellerOrderDto[]; total: number }> {
@@ -833,6 +863,7 @@ export class ShopAdminController {
     description: 'Order',
     message: 'Order retrieved',
   })
+  @ApiOperation({ summary: 'Order details' })
   order(@Param('orderId', UUID) id: string): Promise<SellerOrderDto> {
     return this.orders.adminGet(id);
   }
@@ -846,6 +877,7 @@ export class ShopAdminController {
     description: 'Order',
     message: 'Order canceled',
   })
+  @ApiOperation({ summary: 'Cancel an order' })
   cancelOrder(
     @CurrentUser() user: AuthUser,
     @Param('orderId', UUID) id: string,

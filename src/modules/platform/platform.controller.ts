@@ -162,6 +162,7 @@ export class PublicPlatformController {
     message: 'FAQ retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'Published FAQs' })
   faqs(@Query() query: LanguageQueryDto): Promise<FaqDto[]> {
     return this.content.faqs(query);
   }
@@ -169,6 +170,7 @@ export class PublicPlatformController {
   @Public()
   @Get('content/blog')
   @ResponseMessage('Posts retrieved')
+  @ApiOperation({ summary: 'Published blog posts' })
   blog(@Query() query: BlogQueryDto) {
     return this.content.blog(query);
   }
@@ -181,6 +183,7 @@ export class PublicPlatformController {
     description: 'Post',
     message: 'Post retrieved',
   })
+  @ApiOperation({ summary: 'Blog post by slug' })
   post(@Param('slug') slug: string): Promise<BlogPostDto> {
     return this.content.post(slug);
   }
@@ -221,6 +224,7 @@ export class PublicPlatformController {
     description: 'Article',
     message: 'Help article retrieved',
   })
+  @ApiOperation({ summary: 'Help article by slug' })
   helpArticle(@Param('slug') slug: string): Promise<HelpArticleDto> {
     return this.content.helpArticle(slug);
   }
@@ -265,6 +269,7 @@ export class SupportController {
     description: 'Ticket',
     message: 'Ticket created',
   })
+  @ApiOperation({ summary: 'Open a support ticket' })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateTicketDto): Promise<TicketDetailDto> {
     return this.support.create(user.userId, dto);
   }
@@ -277,6 +282,7 @@ export class SupportController {
     message: 'Tickets retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'Your support tickets' })
   list(@CurrentUser() user: AuthUser): Promise<TicketDto[]> {
     return this.support.list(user.userId);
   }
@@ -288,6 +294,7 @@ export class SupportController {
     description: 'Ticket',
     message: 'Ticket retrieved',
   })
+  @ApiOperation({ summary: 'Support ticket with its messages' })
   get(
     @CurrentUser() user: AuthUser,
     @Param('ticketId', UUID) id: string,
@@ -302,6 +309,7 @@ export class SupportController {
     description: 'Ticket',
     message: 'Message sent',
   })
+  @ApiOperation({ summary: 'Reply to a support ticket' })
   reply(
     @CurrentUser() user: AuthUser,
     @Param('ticketId', UUID) id: string,
@@ -318,6 +326,7 @@ export class SupportController {
     description: 'Ticket',
     message: 'Ticket closed',
   })
+  @ApiOperation({ summary: 'Close a support ticket' })
   close(
     @CurrentUser() user: AuthUser,
     @Param('ticketId', UUID) id: string,
@@ -359,6 +368,7 @@ export class PlatformAdminController {
     description: 'User',
     message: 'User retrieved',
   })
+  @ApiOperation({ summary: 'User details' })
   getUser(@Param('userId', UUID) id: string): Promise<AdminUserDetailDto> {
     return this.users.get(id);
   }
@@ -391,6 +401,7 @@ export class PlatformAdminController {
     description: 'User',
     message: 'User suspended',
   })
+  @ApiOperation({ summary: 'Suspend a user' })
   suspend(
     @CurrentUser() actor: AuthUser,
     @Param('userId', UUID) id: string,
@@ -408,6 +419,7 @@ export class PlatformAdminController {
     description: 'User',
     message: 'User reinstated',
   })
+  @ApiOperation({ summary: 'Lift a suspension' })
   unsuspend(
     @CurrentUser() actor: AuthUser,
     @Param('userId', UUID) id: string,
@@ -419,6 +431,7 @@ export class PlatformAdminController {
   @RequirePermissions('users:write')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Sessions revoked')
+  @ApiOperation({ summary: 'Sign a user out of every device' })
   revokeSessions(
     @CurrentUser() actor: AuthUser,
     @Param('userId', UUID) id: string,
@@ -435,6 +448,7 @@ export class PlatformAdminController {
     message: 'Audit logs retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'Search the audit log' })
   auditLogs(@Query() query: AuditQueryDto): Promise<AuditLogDto[]> {
     return this.users.auditLogs(query);
   }
@@ -489,6 +503,7 @@ export class PlatformAdminController {
     message: 'Feature flags retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List feature flags' })
   flags(): Promise<FeatureFlagDto[]> {
     return this.appConfig.listFlags();
   }
@@ -501,6 +516,7 @@ export class PlatformAdminController {
     description: 'Flag',
     message: 'Feature flag saved',
   })
+  @ApiOperation({ summary: 'Create or update a feature flag' })
   upsertFlag(
     @CurrentUser() user: AuthUser,
     @Body() dto: FeatureFlagInputDto,
@@ -516,6 +532,7 @@ export class PlatformAdminController {
     description: 'Deleted',
     message: 'Feature flag deleted',
   })
+  @ApiOperation({ summary: 'Delete a feature flag' })
   async deleteFlag(@CurrentUser() user: AuthUser, @Param('key') key: string): Promise<null> {
     await this.appConfig.deleteFlag(user.userId, key);
     return null;
@@ -530,6 +547,7 @@ export class PlatformAdminController {
     message: 'Version policies retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'App version policies' })
   versions(): Promise<VersionPolicyDto[]> {
     return this.appConfig.listVersions();
   }
@@ -561,6 +579,7 @@ export class PlatformAdminController {
     message: 'Content retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List content blocks' })
   blocks(): Promise<ContentBlockDto[]> {
     return this.content.blocks();
   }
@@ -573,6 +592,7 @@ export class PlatformAdminController {
     description: 'Block',
     message: 'Content saved',
   })
+  @ApiOperation({ summary: 'Create or update a content block' })
   putBlock(
     @CurrentUser() user: AuthUser,
     @Param('key') key: string,
@@ -590,6 +610,7 @@ export class PlatformAdminController {
     message: 'FAQ retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List FAQs, including drafts' })
   adminFaqs(@Query() query: LanguageQueryDto): Promise<FaqDto[]> {
     return this.content.faqs(query, true);
   }
@@ -602,6 +623,7 @@ export class PlatformAdminController {
     description: 'FAQ',
     message: 'FAQ created',
   })
+  @ApiOperation({ summary: 'Create an FAQ' })
   createFaq(@Body() dto: FaqInputDto): Promise<FaqDto> {
     return this.content.createFaq(dto);
   }
@@ -614,6 +636,7 @@ export class PlatformAdminController {
     description: 'FAQ',
     message: 'FAQ updated',
   })
+  @ApiOperation({ summary: 'Update an FAQ' })
   updateFaq(@Param('id', UUID) id: string, @Body() dto: UpdateFaqDto): Promise<FaqDto> {
     return this.content.updateFaq(id, dto);
   }
@@ -626,6 +649,7 @@ export class PlatformAdminController {
     description: 'Deleted',
     message: 'FAQ deleted',
   })
+  @ApiOperation({ summary: 'Delete an FAQ' })
   async deleteFaq(@Param('id', UUID) id: string): Promise<null> {
     await this.content.deleteFaq(id);
     return null;
@@ -634,6 +658,7 @@ export class PlatformAdminController {
   @Get('content/blog')
   @RequirePermissions('content:write')
   @ResponseMessage('Posts retrieved')
+  @ApiOperation({ summary: 'List blog posts, including drafts' })
   adminBlog(@Query() query: BlogQueryDto) {
     return this.content.blog(query, true);
   }
@@ -646,6 +671,7 @@ export class PlatformAdminController {
     description: 'Post',
     message: 'Post created',
   })
+  @ApiOperation({ summary: 'Create a blog post' })
   createPost(@CurrentUser() user: AuthUser, @Body() dto: BlogPostInputDto): Promise<BlogPostDto> {
     return this.content.createPost(user.userId, dto);
   }
@@ -658,6 +684,7 @@ export class PlatformAdminController {
     description: 'Post',
     message: 'Post updated',
   })
+  @ApiOperation({ summary: 'Update a blog post' })
   updatePost(
     @CurrentUser() user: AuthUser,
     @Param('id', UUID) id: string,
@@ -674,6 +701,7 @@ export class PlatformAdminController {
     description: 'Archived',
     message: 'Post archived',
   })
+  @ApiOperation({ summary: 'Delete a blog post' })
   async deletePost(@Param('id', UUID) id: string): Promise<null> {
     await this.content.deletePost(id);
     return null;
@@ -688,6 +716,7 @@ export class PlatformAdminController {
     message: 'Banners retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List banners' })
   adminBanners(@Query() query: BannerQueryDto): Promise<BannerDto[]> {
     return this.content.banners(query, true);
   }
@@ -700,6 +729,7 @@ export class PlatformAdminController {
     description: 'Banner',
     message: 'Banner created',
   })
+  @ApiOperation({ summary: 'Create a banner' })
   createBanner(@CurrentUser() user: AuthUser, @Body() dto: BannerInputDto): Promise<BannerDto> {
     return this.content.createBanner(user.userId, dto);
   }
@@ -712,6 +742,7 @@ export class PlatformAdminController {
     description: 'Banner',
     message: 'Banner updated',
   })
+  @ApiOperation({ summary: 'Update a banner' })
   updateBanner(
     @CurrentUser() user: AuthUser,
     @Param('id', UUID) id: string,
@@ -728,6 +759,7 @@ export class PlatformAdminController {
     description: 'Deleted',
     message: 'Banner deleted',
   })
+  @ApiOperation({ summary: 'Delete a banner' })
   async deleteBanner(@Param('id', UUID) id: string): Promise<null> {
     await this.content.deleteBanner(id);
     return null;
@@ -742,6 +774,7 @@ export class PlatformAdminController {
     message: 'Help articles retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List help articles, including drafts' })
   adminHelp(@Query() query: HelpQueryDto): Promise<HelpArticleDto[]> {
     return this.content.help(query, true);
   }
@@ -754,6 +787,7 @@ export class PlatformAdminController {
     description: 'Article',
     message: 'Article created',
   })
+  @ApiOperation({ summary: 'Create a help article' })
   createHelp(@Body() dto: HelpArticleInputDto): Promise<HelpArticleDto> {
     return this.content.createHelp(dto);
   }
@@ -766,6 +800,7 @@ export class PlatformAdminController {
     description: 'Article',
     message: 'Article updated',
   })
+  @ApiOperation({ summary: 'Update a help article' })
   updateHelp(
     @Param('id', UUID) id: string,
     @Body() dto: UpdateHelpArticleDto,
@@ -781,6 +816,7 @@ export class PlatformAdminController {
     description: 'Archived',
     message: 'Article archived',
   })
+  @ApiOperation({ summary: 'Delete a help article' })
   async deleteHelp(@Param('id', UUID) id: string): Promise<null> {
     await this.content.deleteHelp(id);
     return null;
@@ -789,6 +825,7 @@ export class PlatformAdminController {
   @Get('leads')
   @RequirePermissions('content:write')
   @ResponseMessage('Leads retrieved')
+  @ApiOperation({ summary: 'List website leads' })
   leads(@Query() query: LeadQueryDto): Promise<{ items: LeadDto[]; total: number }> {
     return this.content.leads(query);
   }
@@ -801,6 +838,7 @@ export class PlatformAdminController {
     description: 'Lead',
     message: 'Lead updated',
   })
+  @ApiOperation({ summary: "Update a lead's status" })
   updateLead(@Param('id', UUID) id: string, @Body() dto: UpdateLeadDto): Promise<LeadDto> {
     return this.content.updateLead(id, dto.status);
   }
@@ -826,6 +864,7 @@ export class PlatformAdminController {
     description: 'Ticket',
     message: 'Ticket retrieved',
   })
+  @ApiOperation({ summary: 'Support ticket with its messages' })
   ticket(@Param('ticketId', UUID) id: string): Promise<AdminTicketDto> {
     return this.support.adminGet(id);
   }
@@ -855,6 +894,7 @@ export class PlatformAdminController {
     description: 'Ticket',
     message: 'Ticket updated',
   })
+  @ApiOperation({ summary: 'Assign, prioritise or change the status of a ticket' })
   updateTicket(
     @CurrentUser() user: AuthUser,
     @Param('ticketId', UUID) id: string,
@@ -898,6 +938,7 @@ export class PlatformAdminController {
   @Get('analytics/metric-names')
   @RequirePermissions('analytics:read')
   @ResponseMessage('Metric names')
+  @ApiOperation({ summary: 'Names of the recorded analytics metrics' })
   metricNames(): Promise<string[]> {
     return this.analytics.metricNames();
   }
@@ -906,6 +947,7 @@ export class PlatformAdminController {
   @RequirePermissions('analytics:read')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Metrics recomputed')
+  @ApiOperation({ summary: 'Recompute daily analytics metrics for a date' })
   async recompute(@Body() dto: RecomputeDto): Promise<{ metrics: number }> {
     return { metrics: await this.analytics.aggregate(dto.date) };
   }

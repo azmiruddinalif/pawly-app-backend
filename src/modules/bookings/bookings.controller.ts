@@ -75,6 +75,7 @@ export class BookingsController {
     description: 'Booking',
     message: 'Booking retrieved',
   })
+  @ApiOperation({ summary: 'Booking details' })
   get(
     @CurrentUser() user: AuthUser,
     @Param('bookingId', UUID) bookingId: string,
@@ -148,6 +149,7 @@ export class VetBookingsController {
     description: 'Booking',
     message: 'Marked as no-show',
   })
+  @ApiOperation({ summary: 'Mark a booking as a no-show' })
   noShow(
     @CurrentUser() user: AuthUser,
     @Param('bookingId', UUID) bookingId: string,

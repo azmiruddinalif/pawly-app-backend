@@ -94,6 +94,7 @@ export class ClinicsController {
     description: 'Clinic',
     message: 'Clinic retrieved',
   })
+  @ApiOperation({ summary: 'Clinic details' })
   get(
     @CurrentUser() user: AuthUser,
     @Param('clinicId', UUID) id: string,
@@ -129,6 +130,7 @@ export class ClinicsController {
     message: 'Members retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List clinic members' })
   async members(
     @CurrentUser() user: AuthUser,
     @Param('clinicId', UUID) id: string,
@@ -164,6 +166,7 @@ export class ClinicsController {
     message: 'Member updated',
     isArray: true,
   })
+  @ApiOperation({ summary: "Change a member's role" })
   updateMember(
     @CurrentUser() user: AuthUser,
     @Param('clinicId', UUID) id: string,
@@ -217,6 +220,7 @@ export class ClinicsController {
     description: 'Location',
     message: 'Location updated',
   })
+  @ApiOperation({ summary: 'Update a clinic chamber' })
   updateChamber(
     @CurrentUser() user: AuthUser,
     @Param('clinicId', UUID) id: string,
@@ -233,6 +237,7 @@ export class ClinicsController {
     description: 'Removed',
     message: 'Location removed',
   })
+  @ApiOperation({ summary: 'Remove a clinic chamber' })
   async removeChamber(
     @CurrentUser() user: AuthUser,
     @Param('clinicId', UUID) id: string,
@@ -269,6 +274,7 @@ export class ClinicsController {
     description: 'Plan',
     message: 'Clinic plan retrieved',
   })
+  @ApiOperation({ summary: "The clinic's subscription" })
   async subscription(
     @CurrentUser() user: AuthUser,
     @Param('clinicId', UUID) id: string,
@@ -302,6 +308,7 @@ export class ClinicsController {
     description: 'Plan',
     message: 'Plan will end at the period end',
   })
+  @ApiOperation({ summary: "Cancel the clinic's subscription" })
   async cancel(
     @CurrentUser() user: AuthUser,
     @Param('clinicId', UUID) id: string,
@@ -318,6 +325,7 @@ export class ClinicsController {
     message: 'Invoices retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: "The clinic's subscription invoices" })
   async invoices(
     @CurrentUser() user: AuthUser,
     @Param('clinicId', UUID) id: string,
@@ -343,6 +351,7 @@ export class ClinicsAdminController {
     message: 'Clinics retrieved',
     isArray: true,
   })
+  @ApiOperation({ summary: 'List clinics' })
   list(@Query() query: AdminClinicQueryDto): Promise<ClinicDetailDto[]> {
     return this.clinics.adminList(query);
   }
@@ -355,6 +364,7 @@ export class ClinicsAdminController {
     description: 'Clinic',
     message: 'Clinic retrieved',
   })
+  @ApiOperation({ summary: 'Clinic details' })
   get(@Param('clinicId', UUID) id: string): Promise<ClinicDetailDto> {
     return this.clinics.adminGet(id);
   }
