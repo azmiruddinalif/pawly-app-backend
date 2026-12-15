@@ -45,7 +45,7 @@ jobs:
         ports: ['5433:5432']
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Postgres 18 client
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
@@ -95,7 +95,7 @@ jobs:
       DATABASE_URL: postgresql://postgres:source@localhost:5432/pawly_app
       SEED_PASSWORD: rehearsal-only-password
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
