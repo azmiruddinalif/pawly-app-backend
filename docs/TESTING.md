@@ -78,9 +78,16 @@ Guidelines:
 two approved vets with availability and active subscriptions, a clinic, a seller with products and
 stock, and an address. The local password is in `prisma/seed/index.ts`.
 
-- **Reset local or staging**: `npm run db:reset` drops everything, reapplies migrations and reseeds.
-- **Staging**: run the seed with `NODE_ENV=production SEED_ALLOW=true SEED_PASSWORD=<from the
-password manager> npm run db:seed`. The production guard refuses to run without both variables.
+- **Reset local**: `npm run db:reset` drops everything, reapplies migrations and reseeds.
+- **Reset staging** (one command): Actions → **Reset staging** → Run workflow, type
+  `pawly_staging` to confirm, or `gh workflow run staging-reset.yml -f confirm=pawly_staging`.
+  It drops all staging data, reapplies migrations, reseeds and checks that only seed accounts
+  remain. Staging is the Neon database `pawly_staging` (secrets `STAGING_DATABASE_URL`, direct
+  URL, and `SEED_PASSWORD` in the GitHub environment `staging`; the password is also in the team
+  password manager). With those two variables set locally, `npm run staging:reset` does the same.
+  [scripts/staging-reset.mjs](../scripts/staging-reset.mjs) refuses Render hosts (production) and
+  any database not named `pawly_staging`. Pull requests that touch it run a rehearsal against a
+  throwaway database: reset, change data, reset again, check the changes are gone.
 - **Payment sandbox in staging**: set `PAYMENT_MOCK_ENABLED=true` to use the MOCK provider
   (`/api/v1/payments/callback/mock/:id?outcome=success|fail|cancel`), or real sandbox
   credentials for SSLCommerz/bKash/Nagad (see [ENVIRONMENT.md](ENVIRONMENT.md)).

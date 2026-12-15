@@ -1,0 +1,104 @@
+# Staging reset (KAN-242): one command puts staging back to the known seed state.
+#   Actions → Reset staging → Run workflow, type pawly_staging to confirm
+#   or: gh workflow run staging-reset.yml -f confirm=pawly_staging
+# The staging database is the Neon database pawly_staging. Production (Render) is never touched:
+# scripts/staging-reset.mjs refuses Render hosts and any database not named pawly_staging.
+# Secrets (environment "staging"): STAGING_DATABASE_URL (direct, unpooled URL) and SEED_PASSWORD.
+#
+# On pull requests that touch the reset, the "Rehearse" job runs the same script against a
+# throwaway database: reset, dirty the data, reset again, and check the seed state came back.
+name: Reset staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type pawly_staging to replace all staging data with the seed data'
+        required: true
+  pull_request:
+    paths:
+      - scripts/staging-reset*.mjs
+      - prisma/**
+      - .github/workflows/staging-reset.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-reset-${{ github.event_name }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22'
+  HUSKY: '0'
+
+jobs:
+  rehearse:
+    name: Rehearse reset
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5-alpine
+        env:
+          POSTGRES_PASSWORD: rehearsal
+          POSTGRES_DB: pawly_staging
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    env:
+      STAGING_DATABASE_URL: postgresql://postgres:rehearsal@localhost:5432/pawly_staging
+      SEED_PASSWORD: rehearsal-only-password
+      PGPASSWORD: rehearsal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Guard tests
+        run: node --test scripts/staging-reset.test.mjs
+      - name: Refuses a database that is not pawly_staging
+        run: |
+          if STAGING_DATABASE_URL=postgresql://postgres:rehearsal@localhost:5432/postgres npm run staging:reset; then
+            echo "::error::The reset ran against the wrong database"; exit 1
+          fi
+      - name: First reset
+        run: npm run staging:reset
+      - name: Dirty the data, as testing would
+        run: |
+          psql -h localhost -U postgres -d pawly_staging -v ON_ERROR_STOP=1 -c "
+            INSERT INTO users (id, email, username, updated_at)
+              VALUES (gen_random_uuid(), 'leftover@example.com', 'leftover', now());
+            UPDATE pets SET name = 'Renamed in QA';"
+      - name: Second reset restores the seed state
+        run: |
+          npm run staging:reset
+          left=$(psql -h localhost -U postgres -d pawly_staging -tAc "SELECT count(*) FROM users WHERE username = 'leftover'")
+          renamed=$(psql -h localhost -U postgres -d pawly_staging -tAc "SELECT count(*) FROM pets WHERE name = 'Renamed in QA'")
+          test "$left" = 0 && test "$renamed" = 0 || { echo "::error::QA changes survived the reset"; exit 1; }
+
+  reset:
+    name: Reset staging
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    steps:
+      - name: Confirm
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          test "$CONFIRM" = pawly_staging || { echo "::error::Type pawly_staging to confirm the reset"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Reset
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          SEED_PASSWORD: ${{ secrets.SEED_PASSWORD }}
+        run: npm run staging:reset
