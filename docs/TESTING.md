@@ -84,7 +84,8 @@ stock, and an address. The local password is in `prisma/seed/index.ts`.
   It drops all staging data, reapplies migrations, reseeds and checks that only seed accounts
   remain. Staging is the Neon database `pawly_staging` (secrets `STAGING_DATABASE_URL`, direct
   URL, and `SEED_PASSWORD` in the GitHub environment `staging`; the password is also in the team
-  password manager). With those two variables set locally, `npm run staging:reset` does the same.
+  password manager). Locally, `npm run staging:reset` does the same, reading both values from a
+  git-ignored `.env.staging` file.
   [scripts/staging-reset.mjs](../scripts/staging-reset.mjs) refuses Render hosts (production) and
   any database not named `pawly_staging`. Pull requests that touch it run a rehearsal against a
   throwaway database: reset, change data, reset again, check the changes are gone.

@@ -32,7 +32,7 @@
     "prisma:studio": "prisma studio",
     "db:seed": "ts-node --transpile-only prisma/seed/index.ts",
     "db:reset": "prisma migrate reset --force --skip-seed && npm run db:seed",
-    "staging:reset": "node scripts/staging-reset.mjs",
+    "staging:reset": "node --env-file-if-exists=.env.staging scripts/staging-reset.mjs",
     "docker:up": "docker compose up -d --build",
     "docker:dev": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build",
     "docker:down": "docker compose down",
