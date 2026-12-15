@@ -132,12 +132,16 @@ docker run --rm -v "$PWD/load/k6:/scripts" -e BASE_URL=http://host.docker.intern
 
 Baseline on a developer machine (local API + Postgres in Docker, 15 VUs): p95 was 8 ms for Today,
 48 ms for booking (create 72 ms), 33 ms for checkout and 4 ms for chat reads, with 0% errors.
-Staging numbers come from the nightly `security.yml` artifacts. The free Render tier is not
-representative of production capacity.
+The nightly `security.yml` job runs every scenario at target load against a throwaway staging
+stack it builds in the runner: this commit's build, PostGIS and Redis, seeded with a password
+generated for that run. It never load-tests the live Render service, which real users share and
+which refuses the MOCK payment provider. The step summary shows p95, failed requests and checks per
+scenario; the JSON summaries and the API log are kept as the `k6-results` artifact. The same job
+runs on pull requests that change `load/`, `security/` or the workflow.
 
 ## Security scans
 
-- **OWASP ZAP**: nightly passive baseline scan of the API and Swagger. Run the active API scan
+- **OWASP ZAP**: nightly passive baseline scan of the API and Swagger on the same throwaway stack. Run the active API scan
   (`zap_mode: api`) from _Actions → Load and security → Run workflow_. Rule overrides with reasons
   live in [security/zap-rules.tsv](../security/zap-rules.tsv); `FAIL` rules break the build.
 - **Dependencies**: Dependabot weekly PRs, plus `npm audit --omit=dev --audit-level=high` nightly.
