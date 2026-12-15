@@ -1,51 +1,126 @@
-# Database backups (KAN-135): nightly logical dump, kept 30 days as a private workflow artifact,
-# then restored into a throwaway Postgres to prove the backup is usable (an untested backup is not a backup).
-# Requires secret BACKUP_DATABASE_URL (a read-only role on the production DB is enough).
+# Database backups (KAN-135): nightly logical dump of production and staging, kept 30 days as a
+# private workflow artifact, then restored into a throwaway Postgres to prove the backup is usable
+# (an untested backup is not a backup).
+#  - production: secret BACKUP_DATABASE_URL in the production environment (a read-only role is enough).
+#  - staging: secret STAGING_DATABASE_URL in the staging environment (Neon, Postgres 18).
+# Pull requests that change the backup scripts rehearse the whole cycle on a seeded database.
 name: Database backup
 
 on:
   schedule:
     - cron: '0 22 * * *' # 04:00 Asia/Dhaka
+  pull_request:
+    paths:
+      - scripts/db-backup.sh
+      - scripts/db-restore.sh
+      - .github/workflows/backup.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  NODE_VERSION: '22'
+  # pg_dump must be at least the server's major version: Neon staging runs 18.
+  PG_BIN: /usr/lib/postgresql/18/bin
+  RESTORE_URL: postgresql://postgres:restore@localhost:5433/restore
+
 jobs:
   backup:
+    name: Back up ${{ matrix.target }}
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: production
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [production, staging]
+    environment: ${{ matrix.target }}
     services:
       restore:
-        image: postgis/postgis:17-3.5-alpine
+        image: postgis/postgis:18-3.6-alpine
         env:
           POSTGRES_PASSWORD: restore
           POSTGRES_DB: restore
-        ports: ['5432:5432']
+        ports: ['5433:5432']
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
-      - name: Install Postgres 17 client
+      - name: Install Postgres 18 client
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
       - name: Dump
         env:
-          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          DATABASE_URL: ${{ matrix.target == 'production' && secrets.BACKUP_DATABASE_URL || secrets.STAGING_DATABASE_URL }}
+          SECRET_NAME: ${{ matrix.target == 'production' && 'BACKUP_DATABASE_URL' || 'STAGING_DATABASE_URL' }}
         run: |
-          test -n "$DATABASE_URL" || { echo "::error::Set the BACKUP_DATABASE_URL secret"; exit 1; }
-          PATH=/usr/lib/postgresql/17/bin:$PATH ./scripts/db-backup.sh "backup-$(date -u +%Y%m%dT%H%M%SZ).dump"
+          test -n "$DATABASE_URL" || { echo "::error::Set the $SECRET_NAME secret in the ${{ matrix.target }} environment"; exit 1; }
+          PATH=$PG_BIN:$PATH ./scripts/db-backup.sh "${{ matrix.target }}-$(date -u +%Y%m%dT%H%M%SZ).dump"
       - name: Verify by restoring into a scratch database
-        env:
-          RESTORE_URL: postgresql://postgres:restore@localhost:5432/restore
         run: |
-          PATH=/usr/lib/postgresql/17/bin:$PATH ./scripts/db-restore.sh backup-*.dump "$RESTORE_URL" --yes
-          psql "$RESTORE_URL" -tAc 'select count(*) from "_prisma_migrations"'
+          PATH=$PG_BIN:$PATH ./scripts/db-restore.sh "${{ matrix.target }}"-*.dump "$RESTORE_URL" --yes
+          "$PG_BIN/psql" "$RESTORE_URL" -tAc 'select count(*) from users' | grep -qv '^0$' || { echo "::error::Restored database has no users"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
-          name: db-backup
-          path: backup-*.dump
+          name: db-backup-${{ matrix.target }}
+          path: ${{ matrix.target }}-*.dump
           retention-days: 30
+
+  rehearse:
+    name: Rehearse backup and restore
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      source:
+        image: postgis/postgis:17-3.5-alpine
+        env:
+          POSTGRES_PASSWORD: source
+          POSTGRES_DB: pawly
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+      restore:
+        image: postgis/postgis:18-3.6-alpine
+        env:
+          POSTGRES_PASSWORD: restore
+          POSTGRES_DB: restore
+        ports: ['5433:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:source@localhost:5432/pawly
+      SEED_PASSWORD: rehearsal-only-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install Postgres 18 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
+      - run: npm ci
+      - name: Seed the source database
+        run: npx prisma migrate deploy && npm run db:seed
+      - name: Back up
+        run: PATH=$PG_BIN:$PATH ./scripts/db-backup.sh rehearsal.dump
+      - name: Restore twice (fresh, then over itself) and compare every table
+        run: |
+          export PATH=$PG_BIN:$PATH
+          counts() {
+            for t in $(psql "$1" -tAc "select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1"); do
+              echo "$t $(psql "$1" -tAc "select count(*) from \"$t\"")"
+            done
+          }
+          ./scripts/db-restore.sh rehearsal.dump "$RESTORE_URL" --yes
+          ./scripts/db-restore.sh rehearsal.dump "$RESTORE_URL" --yes
+          counts "$DATABASE_URL" > source.txt
+          counts "$RESTORE_URL" > restored.txt
+          diff source.txt restored.txt
+          echo "$(wc -l < source.txt) tables, row counts identical"
+          psql "$RESTORE_URL" -tAc "select postgis_lib_version()"

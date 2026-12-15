@@ -11,7 +11,20 @@ if [ "${3:-}" != "--yes" ]; then
   read -r -p "Overwrite objects in ${target%%@*}@***? Type 'restore' to continue: " answer
   [ "$answer" = "restore" ] || { echo "Aborted"; exit 1; }
 fi
-psql "$target" -v ON_ERROR_STOP=1 -qc 'CREATE EXTENSION IF NOT EXISTS postgis'
-pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error --dbname="$target" "$dump"
+# Create the dump's extensions (postgis) up front and leave them out of the restore: --clean would
+# try to drop postgis, which fails when other extensions depend on it (postgis_topology and
+# postgis_tiger_geocoder come preinstalled in the postgis images).
+toc="$(mktemp)"
+trap 'rm -f "$toc"' EXIT
+pg_restore --list "$dump" > "$toc"
+awk '$4 == "EXTENSION" && $5 == "-" { print $6 }' "$toc" | while read -r extension; do
+  psql "$target" -v ON_ERROR_STOP=1 -qc "CREATE EXTENSION IF NOT EXISTS \"$extension\""
+done
+grep -v -E ' EXTENSION - | COMMENT - EXTENSION ' "$toc" > "$toc.filtered" && mv "$toc.filtered" "$toc"
+# Restore as SQL in one transaction (all or nothing). Neon dumps carry a Neon-only column option
+# (SET (pg_attver=...)) that plain Postgres rejects, so those lines are dropped on the way.
+pg_restore --clean --if-exists --no-owner --no-privileges --use-list="$toc" --file=- "$dump" |
+  grep -v -E '^ALTER TABLE ONLY .* SET \(pg_attver=[0-9]+\);$' |
+  psql "$target" -v ON_ERROR_STOP=1 --single-transaction --quiet --output=/dev/null
 echo "Restored $dump"
 psql "$target" -tAc "select 'migrations applied: ' || count(*) from \"_prisma_migrations\""
