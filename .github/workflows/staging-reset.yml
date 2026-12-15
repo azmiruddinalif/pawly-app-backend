@@ -51,7 +51,7 @@ jobs:
       SEED_PASSWORD: rehearsal-only-password
       PGPASSWORD: rehearsal
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -91,7 +91,7 @@ jobs:
           CONFIRM: ${{ inputs.confirm }}
         run: |
           test "$CONFIRM" = pawly_staging || { echo "::error::Type pawly_staging to confirm the reset"; exit 1; }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
