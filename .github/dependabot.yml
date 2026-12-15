@@ -10,6 +10,23 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    # Major versions of these need a planned migration, not a drive-by bump:
+    # NestJS packages must move together, Prisma 7 changes the client and
+    # config, ESLint 10 needs the plugins to catch up, and @types/node must
+    # match the Node runtime (22 in the Dockerfile and CI).
+    ignore:
+      - dependency-name: '@nestjs/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'prisma'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@prisma/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'eslint'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@eslint/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     groups:
       nestjs:
         patterns: ['@nestjs/*']
@@ -33,5 +50,10 @@ updates:
       interval: weekly
       day: monday
       timezone: Asia/Dhaka
+    # Node, Postgres and Redis majors are runtime upgrades: they have to match
+    # what production runs, so they are done by hand.
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
     commit-message:
       prefix: build
