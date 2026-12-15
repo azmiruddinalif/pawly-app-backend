@@ -3,7 +3,7 @@
  * Resets staging to the known seed state (KAN-242): drops every table, reapplies all
  * migrations, reseeds the demo accounts, then checks the result.
  *
- *   STAGING_DATABASE_URL=... SEED_PASSWORD=... npm run staging:reset
+ *   npm run staging:reset   (reads STAGING_DATABASE_URL and SEED_PASSWORD from .env.staging or the env)
  *
  * Or run the "Reset staging" workflow in GitHub Actions, which uses the staging secrets.
  *
