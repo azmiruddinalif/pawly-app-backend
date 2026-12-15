@@ -6,7 +6,7 @@
 PR ──► CI (ci.yml) ──► review + "CI passed" ──► squash merge to main
                                                   │
 main ──► CI ──► CD (cd.yml): image → ghcr.io ──► Render auto-deploys pawly-api once checks pass
-                                                  └► smoke test waits for the new commit
+                                                  └► Render reports the deploy ──► smoke test
 release vX.Y.Z (published by hand) ──► CD: versioned image ──► release commit live ──► smoke test
 manual ──► CD or Render dashboard: roll back to the previous deploy, then smoke test
 ```
@@ -41,7 +41,9 @@ When one is added, point the `PRODUCTION_URL` variable at it and give it a deplo
 
 - **Merge to main**: Render deploys `main` automatically, but only after the commit's checks pass
   (`autoDeployTrigger: checksPass` in `render.yaml`). The CD workflow builds and pushes
-  `ghcr.io/<owner>/pawly-app-backend:sha-<sha>` and `:main`, then runs `scripts/smoke-test.mjs`. The smoke test
+  `ghcr.io/<owner>/pawly-app-backend:sha-<sha>` and `:main`. When Render reports the deploy as live (a
+  GitHub deployment status), the workflow runs `scripts/smoke-test.mjs`. No CD job waits for Render: a
+  waiting job is itself a check on the commit, and Render would wait for it in turn. The smoke test
   waits until `/api/health/live` reports the new commit, then checks readiness, the OpenAPI spec, public
   reads, auth enforcement and, if configured, a real login.
 - **Release**: publish a GitHub release (`vX.Y.Z`) from a commit on `main`. Publishing is the manual

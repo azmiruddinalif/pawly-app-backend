@@ -2,8 +2,9 @@
 #
 # One Render service (pawly-api) is the live environment until a separate staging service exists.
 # - Merge to main → CI passes → image pushed to GHCR (sha + main tags) → Render auto-deploys
-#   ("deploy after checks pass", render.yaml) → this workflow waits for the new commit to be live
-#   and runs the smoke test.
+#   ("deploy after checks pass", render.yaml) → Render reports the deploy to GitHub → the smoke
+#   test runs against the new commit. It starts from Render's deployment status instead of waiting
+#   inside a job: a waiting job is itself a check on the commit, and Render would wait for it.
 # - GitHub release (tag vX.Y.Z), published by hand → image tagged with the version → the release
 #   commit is deployed (deploy hook if configured, otherwise it is already live from main) → smoke test.
 # - Actions → CD → Run workflow → action "rollback": Render redeploys the previous successful
@@ -18,6 +19,8 @@ on:
     branches: [main]
   release:
     types: [published]
+  # Render's GitHub integration reports each deploy of pawly-api as a deployment status.
+  deployment_status:
   workflow_dispatch:
     inputs:
       action:
@@ -32,11 +35,6 @@ on:
       ref:
         description: Commit SHA or tag to deploy (action "deploy" only)
         required: false
-
-# Every job deploys the same service, so runs queue instead of racing each other.
-concurrency:
-  group: cd-pawly-api
-  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -90,24 +88,24 @@ jobs:
           cache-to: type=gha,mode=max
 
   verify:
-    name: Verify auto-deploy
-    needs: image
-    if: github.event_name == 'workflow_run'
+    name: Verify deploy
+    # Render's deployments are named "<branch> - pawly-api"; GitHub Actions' own are skipped.
+    if: >-
+      github.event_name == 'deployment_status' &&
+      github.event.deployment_status.state == 'success' &&
+      endsWith(github.event.deployment.environment, 'pawly-api')
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment:
-      name: production
-      url: ${{ env.DEPLOY_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      # Render deploys this commit once CI passes; wait for it, then check it works.
-      - name: Smoke test (waits up to 15 minutes for the new build)
+      # Render says this commit is live; confirm it is serving and works.
+      - name: Smoke test
         env:
-          EXPECT_COMMIT: ${{ needs.image.outputs.sha }}
-          WAIT_SECONDS: '900'
+          EXPECT_COMMIT: ${{ github.event.deployment.sha }}
+          WAIT_SECONDS: '300'
           SMOKE_USERNAME: ${{ vars.SMOKE_USERNAME }}
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
         run: node scripts/smoke-test.mjs "$DEPLOY_URL"
@@ -117,6 +115,9 @@ jobs:
     needs: image
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-pawly-api
+      cancel-in-progress: false
     timeout-minutes: 25
     # Publishing the release is the manual approval: only maintainers can publish one.
     # (Required reviewers on the environment add a second gate on paid or public repos.)
@@ -153,6 +154,9 @@ jobs:
     name: ${{ github.event.inputs.action }} ${{ github.event.inputs.environment }}
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-pawly-api
+      cancel-in-progress: false
     timeout-minutes: 20
     environment:
       name: ${{ github.event.inputs.environment }}
