@@ -27,6 +27,7 @@
     "openapi:export": "ts-node --transpile-only scripts/export-openapi.ts openapi.json",
     "openapi:check": "npm run openapi:export && node scripts/check-openapi.mjs openapi.json",
     "smoke": "node scripts/smoke-test.mjs",
+    "data-key:rotate": "ts-node --transpile-only scripts/rotate-data-key.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",

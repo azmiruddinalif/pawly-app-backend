@@ -232,6 +232,17 @@ export class EnvironmentVariables {
   })
   DATA_ENCRYPTION_KEY!: string;
 
+  /**
+   * The key being rotated out. Values it encrypted can still be read while
+   * `npm run data-key:rotate` re-encrypts them with DATA_ENCRYPTION_KEY; remove it afterwards.
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9+/]{43}=$/, {
+    message: 'DATA_ENCRYPTION_KEY_PREVIOUS must be 32 bytes, base64-encoded',
+  })
+  DATA_ENCRYPTION_KEY_PREVIOUS?: string;
+
   // ─── Sign-in providers ─────────────────────────────────────────────────────
 
   /** Comma-separated Apple Services IDs / bundle IDs accepted as identity token audiences. */
@@ -462,6 +473,9 @@ function crossFieldErrors(environment: EnvironmentVariables): string[] {
   }
   if (environment.NODE_ENV === NodeEnvironment.Production && environment.PAYMENT_MOCK_ENABLED) {
     errors.push('  - PAYMENT_MOCK_ENABLED: must be false in production');
+  }
+  if (environment.DATA_ENCRYPTION_KEY_PREVIOUS === environment.DATA_ENCRYPTION_KEY) {
+    errors.push('  - DATA_ENCRYPTION_KEY_PREVIOUS: must differ from DATA_ENCRYPTION_KEY');
   }
   if (environment.SMS_PROVIDER !== SmsProvider.Log && !environment.SMS_API_KEY) {
     errors.push('  - SMS_API_KEY: required when SMS_PROVIDER is not "log"');
