@@ -83,4 +83,19 @@ describe('validateEnvironment', () => {
       /JWT_ACCESS_SECRET/,
     );
   });
+
+  it('accepts a different previous encryption key and rejects the same one', () => {
+    const previous = Buffer.alloc(32, 1).toString('base64');
+    const base = { DATABASE_URL, JWT_ACCESS_SECRET, DATA_ENCRYPTION_KEY };
+    expect(
+      validateEnvironment({ ...base, DATA_ENCRYPTION_KEY_PREVIOUS: previous })
+        .DATA_ENCRYPTION_KEY_PREVIOUS,
+    ).toBe(previous);
+    expect(() =>
+      validateEnvironment({ ...base, DATA_ENCRYPTION_KEY_PREVIOUS: DATA_ENCRYPTION_KEY }),
+    ).toThrow(/must differ/);
+    expect(() => validateEnvironment({ ...base, DATA_ENCRYPTION_KEY_PREVIOUS: 'short' })).toThrow(
+      /DATA_ENCRYPTION_KEY_PREVIOUS/,
+    );
+  });
 });

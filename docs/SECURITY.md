@@ -30,6 +30,34 @@ Re-run the checklist at the end of this document before each major release.
 - **Secrets**: only in environment variables and secret stores, never in git. gitleaks runs on every PR.
   `.env.example` is not tracked.
 
+## Secret rotation
+
+Rotate a secret when someone with access leaves, when it may have leaked, and after any security
+incident. Generate random values with
+`node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` and paste them
+straight into the dashboard; never into chat, tickets or git.
+
+| Secret                                      | Where                                         | Effect of rotating                                                                 |
+| ------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Database password (`DATABASE_URL`)          | Render → pawly-db → New default credential    | Update `DATABASE_URL` on pawly-api and `BACKUP_DATABASE_URL` in GitHub, then delete the old credential |
+| Staging database password                   | Neon → Roles → Reset password                 | Update the staging `DATABASE_URL` and the GitHub `STAGING_DATABASE_URL`            |
+| `JWT_ACCESS_SECRET`                         | Render env vars                               | Access tokens expire at once; apps renew them with their refresh token (refresh tokens are stored hashed, not signed, so they stay valid) |
+| `DATA_ENCRYPTION_KEY`                       | Render env vars                               | Needs the two-step procedure below, or encrypted seller data becomes unreadable   |
+| `METRICS_TOKEN`, `SMS_WEBHOOK_TOKEN`, `DELIVERY_WEBHOOK_TOKEN` | Render env vars and the caller (Grafana, SMS gateway, courier) | Update both sides together                                   |
+| Provider keys (bKash, Nagad, SSLCommerz, SMS, Pathao, Steadfast, S3, SMTP, Expo, Sentry, CAPTCHA) | The provider's merchant or developer panel, then Render env vars | Regenerate in the panel, update Render, revoke the old key |
+| GitHub tokens, SSH and deploy keys          | GitHub → Settings                             | Revoke unused ones; re-create what CI or Render needs                              |
+
+### Rotating `DATA_ENCRYPTION_KEY`
+
+Sellers' NID, trade licence and payout account numbers are encrypted with this key.
+
+1. On pawly-api set `DATA_ENCRYPTION_KEY_PREVIOUS` to the current key and `DATA_ENCRYPTION_KEY` to
+   a new one, and deploy. The API now writes with the new key and still reads values under the old one.
+2. Take a backup (Actions → Database backup → Run workflow).
+3. From a machine that can reach the database, with the same three variables set:
+   `npm run data-key:rotate -- --dry-run`, then `npm run data-key:rotate`. It is safe to re-run.
+4. When it reports `re-encrypted: 0` on a second run, remove `DATA_ENCRYPTION_KEY_PREVIOUS` and deploy.
+
 ## Dependency and vulnerability scanning
 
 | Control                                                      | Where                                    |

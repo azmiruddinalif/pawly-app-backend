@@ -46,6 +46,8 @@ if any value is invalid. Template: `.env.example`.
 |---|---|---|
 | `JWT_ACCESS_SECRET` | required | Access-token signing secret, at least 32 characters |
 | `JWT_ACCESS_TTL_SECONDS` | `900` | Access-token lifetime |
+| `DATA_ENCRYPTION_KEY` | required | AES-256-GCM key for sensitive seller fields: 32 bytes, base64 |
+| `DATA_ENCRYPTION_KEY_PREVIOUS` | — | Only while rotating `DATA_ENCRYPTION_KEY`: the old key, still used for reads (see SECURITY.md) |
 | `REFRESH_TOKEN_TTL_DAYS` | `30` | Refresh-token (session) lifetime |
 | `OTP_TTL_SECONDS` | `600` | Email code lifetime |
 | `OTP_RESEND_COOLDOWN_SECONDS` | `60` | Minimum gap between codes for one email |
