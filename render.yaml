@@ -69,4 +69,8 @@ databases:
     databaseName: pawly
     user: pawly
     postgresMajorVersion: '17'
-    ipAllowList: []
+    # The nightly backup workflow (GitHub Actions) connects from changing IPs, so external
+    # connections are allowed; access still needs the credential. An empty list would block it.
+    ipAllowList:
+      - source: 0.0.0.0/0
+        description: GitHub Actions backups
