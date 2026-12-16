@@ -144,7 +144,7 @@ jobs:
               jq -r --arg s "$s" '"| \($s) | \(.metrics.http_req_duration["p(95)"] | floor) | \(.metrics.http_req_failed.value * 100 | . * 100 | floor / 100)% | \(.metrics.checks.value * 100 | . * 100 | floor / 100)% |"' "k6-$s.json"
             done
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: k6-results
