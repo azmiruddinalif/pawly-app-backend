@@ -63,7 +63,7 @@ jobs:
         run: |
           PATH=$PG_BIN:$PATH ./scripts/db-restore.sh "${{ matrix.target }}"-*.dump "$RESTORE_URL" --yes
           "$PG_BIN/psql" "$RESTORE_URL" -tAc 'select count(*) from users' | grep -qv '^0$' || { echo "::error::Restored database has no users"; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: db-backup-${{ matrix.target }}
           path: ${{ matrix.target }}-*.dump

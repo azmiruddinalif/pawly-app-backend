@@ -58,7 +58,7 @@ jobs:
       - run: npx prisma generate
       # Fails when a gated file (domain logic, guards, core services) drops below 80% lines.
       - run: npm run test:cov -- --ci
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage
@@ -156,7 +156,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/specs" tufin/oasdiff:latest changelog /specs/openapi-base.json /specs/openapi-head.json || true
           docker run --rm -v "$PWD:/specs" tufin/oasdiff:latest breaking /specs/openapi-base.json /specs/openapi-head.json --fail-on ERR
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: openapi
