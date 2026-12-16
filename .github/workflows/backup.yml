@@ -62,7 +62,9 @@ jobs:
       - name: Verify by restoring into a scratch database
         run: |
           PATH=$PG_BIN:$PATH ./scripts/db-restore.sh "${{ matrix.target }}"-*.dump "$RESTORE_URL" --yes
-          "$PG_BIN/psql" "$RESTORE_URL" -tAc 'select count(*) from users' | grep -qv '^0$' || { echo "::error::Restored database has no users"; exit 1; }
+          # The schema must be there; an empty users table is fine (production before launch).
+          "$PG_BIN/psql" "$RESTORE_URL" -tAc 'select count(*) from "_prisma_migrations"' | grep -qv '^0$' || { echo "::error::Restored database has no applied migrations"; exit 1; }
+          "$PG_BIN/psql" "$RESTORE_URL" -tAc "select 'rows restored: users ' || (select count(*) from users) || ', pets ' || (select count(*) from pets) || ', orders ' || (select count(*) from orders)"
       - uses: actions/upload-artifact@v7
         with:
           name: db-backup-${{ matrix.target }}
