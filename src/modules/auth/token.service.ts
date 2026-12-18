@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { type AccessTokenPayload } from '../../common/auth/auth-user';
+import { type AccessTokenPayload, isMfaFresh } from '../../common/auth/auth-user';
 import { AppException } from '../../common/exceptions/app.exception';
 import { forbidden, notFound } from '../../common/exceptions/errors';
 import { type AppConfigService } from '../../config/environment';
@@ -41,7 +41,16 @@ export class TokenService {
     this.accessTtlSeconds = config.get('JWT_ACCESS_TTL_SECONDS', { infer: true });
   }
 
-  async issue(userId: string, client: ClientContext, workspaceId?: string): Promise<AuthTokensDto> {
+  /**
+   * @param mfaVerifiedAt When the device last passed two-step verification; carried over on
+   *   refresh and household switch so admins are not asked again within 12 hours.
+   */
+  async issue(
+    userId: string,
+    client: ClientContext,
+    workspaceId?: string,
+    mfaVerifiedAt?: Date | null,
+  ): Promise<AuthTokensDto> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { roles: true, isSuspended: true, deletedAt: true },
@@ -68,18 +77,19 @@ export class TokenService {
         userAgent: client.userAgent?.slice(0, 255),
         ipAddress: client.ipAddress?.slice(0, 64),
         expiresAt: new Date(Date.now() + this.refreshTtlMs),
+        mfaVerifiedAt: isMfaFresh(mfaVerifiedAt) ? mfaVerifiedAt : null,
       },
     });
-    const payload: AccessTokenPayload = {
-      sub: userId,
-      wid: activeWorkspaceId,
-      sid: session.id,
-      roles: user.roles,
-    };
 
     await this.prisma.user.update({ where: { id: userId }, data: { lastSeenAt: new Date() } });
     return {
-      accessToken: await this.jwt.signAsync(payload),
+      accessToken: await this.sign({
+        userId,
+        workspaceId: activeWorkspaceId,
+        sessionId: session.id,
+        roles: user.roles,
+        mfaVerifiedAt: session.mfaVerifiedAt,
+      }),
       refreshToken,
       tokenType: 'Bearer',
       expiresIn: this.accessTtlSeconds,
@@ -117,7 +127,44 @@ export class TokenService {
       session.userId,
       { ...client, deviceName: client.deviceName ?? session.deviceName ?? undefined },
       stillMember ? session.workspaceId! : undefined,
+      session.mfaVerifiedAt,
     );
+  }
+
+  /**
+   * Marks a live session as having passed two-step verification and returns a new access token
+   * for it. The refresh token stays the same.
+   */
+  async markMfaVerified(
+    sessionId: string,
+    at: Date = new Date(),
+  ): Promise<{ accessToken: string; tokenType: string; expiresIn: number }> {
+    const session = await this.prisma.session.findUnique({
+      where: { id: sessionId },
+      include: { user: { select: { roles: true, isSuspended: true, deletedAt: true } } },
+    });
+    if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+      throw new AppException(
+        HttpStatus.UNAUTHORIZED,
+        'SESSION_ENDED',
+        'This session has ended. Please sign in again.',
+      );
+    }
+    if (session.user.isSuspended || session.user.deletedAt) {
+      throw forbidden('ACCOUNT_SUSPENDED', 'This account is suspended. Please contact support.');
+    }
+    await this.prisma.session.update({ where: { id: sessionId }, data: { mfaVerifiedAt: at } });
+    return {
+      accessToken: await this.sign({
+        userId: session.userId,
+        workspaceId: session.workspaceId!,
+        sessionId,
+        roles: session.user.roles,
+        mfaVerifiedAt: at,
+      }),
+      tokenType: 'Bearer',
+      expiresIn: this.accessTtlSeconds,
+    };
   }
 
   async switchWorkspace(
@@ -137,6 +184,7 @@ export class TokenService {
       userId,
       { ...client, deviceName: current?.deviceName ?? undefined },
       workspaceId,
+      current?.mfaVerifiedAt,
     );
   }
 
@@ -176,6 +224,23 @@ export class TokenService {
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+  }
+
+  private sign(claims: {
+    userId: string;
+    workspaceId: string;
+    sessionId: string;
+    roles: AccessTokenPayload['roles'];
+    mfaVerifiedAt: Date | null;
+  }): Promise<string> {
+    const payload: AccessTokenPayload = {
+      sub: claims.userId,
+      wid: claims.workspaceId,
+      sid: claims.sessionId,
+      roles: claims.roles,
+      ...(isMfaFresh(claims.mfaVerifiedAt) ? { mfa: true } : {}),
+    };
+    return this.jwt.signAsync(payload);
   }
 
   private async primaryWorkspaceId(userId: string): Promise<string> {

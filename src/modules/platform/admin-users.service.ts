@@ -3,6 +3,7 @@ import { Prisma, type User, UserRole } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service';
 import { type AuthUser } from '../../common/auth/auth-user';
 import { ADMIN_ROLES } from '../../common/auth/permissions';
+import { TwoFactorService } from '../auth/two-factor/two-factor.service';
 import { badRequest, forbidden, notFound } from '../../common/exceptions/errors';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import {
@@ -22,12 +23,17 @@ export class AdminUsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
   async list(query: AdminUserQueryDto): Promise<{ items: AdminUserDto[]; total: number }> {
     const where: Prisma.UserWhereInput = {
       deletedAt: null,
-      roles: query.role ? { has: query.role } : undefined,
+      roles: query.role
+        ? { has: query.role }
+        : query.staff === 'true'
+          ? { hasSome: [...ADMIN_ROLES] }
+          : undefined,
       isSuspended: query.suspended ? query.suspended === 'true' : undefined,
       ...(query.q
         ? {
@@ -49,14 +55,17 @@ export class AdminUsersService {
         skip: query.offset ?? 0,
       }),
     ]);
-    return { total, items: users.map((user) => this.toDto(user)) };
+    const backupCodes = await this.twoFactor.backupCodesLeftFor(
+      users.filter((user) => user.totpEnabledAt).map((user) => user.id),
+    );
+    return { total, items: users.map((user) => this.toDto(user, backupCodes.get(user.id) ?? 0)) };
   }
 
   async get(userId: string): Promise<AdminUserDetailDto> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw notFound('USER_NOT_FOUND', 'User not found');
     const now = new Date();
-    const [memberships, activeSessions, bookings, orders, reviews, tickets, vet, seller] =
+    const [memberships, activeSessions, bookings, orders, reviews, tickets, vet, seller, codes] =
       await Promise.all([
         this.prisma.workspaceMember.findMany({
           where: { userId },
@@ -76,6 +85,7 @@ export class AdminUsersService {
         this.prisma.supportTicket.count({ where: { userId } }),
         this.prisma.vetProfile.findUnique({ where: { userId }, select: { id: true } }),
         this.prisma.sellerMember.findFirst({ where: { userId }, select: { sellerId: true } }),
+        this.twoFactor.backupCodesLeftFor([userId]),
       ]);
     const signInMethods = [
       user.passwordHash ? 'password' : null,
@@ -85,7 +95,7 @@ export class AdminUsersService {
       user.appleId ? 'apple' : null,
     ].filter((method): method is string => !!method);
     return {
-      ...this.toDto(user),
+      ...this.toDto(user, codes.get(userId) ?? 0),
       emailVerifiedAt: user.emailVerifiedAt,
       phoneVerifiedAt: user.phoneVerifiedAt,
       signInMethods,
@@ -224,7 +234,7 @@ export class AdminUsersService {
     return rows.map((row) => ({ ...row, data: row.data }));
   }
 
-  private toDto(user: User): AdminUserDto {
+  private toDto(user: User, backupCodesLeft = 0): AdminUserDto {
     return {
       id: user.id,
       username: user.username,
@@ -237,6 +247,8 @@ export class AdminUsersService {
       createdAt: user.createdAt,
       lastSeenAt: user.lastSeenAt,
       deletionRequestedAt: user.deletionRequestedAt,
+      twoFactorEnabled: !!user.totpEnabledAt,
+      twoFactorBackupCodesLeft: user.totpEnabledAt ? backupCodesLeft : 0,
     };
   }
 }

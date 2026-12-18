@@ -44,6 +44,7 @@ export class JwtAuthGuard implements CanActivate {
         workspaceId: payload.wid,
         sessionId: payload.sid,
         roles: payload.roles ?? [],
+        mfa: payload.mfa === true,
       };
       return true;
     } catch {

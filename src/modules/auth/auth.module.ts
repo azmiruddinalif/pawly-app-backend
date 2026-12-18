@@ -7,18 +7,21 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { OtpService } from './otp.service';
 import { TokenService } from './token.service';
+import { TwoFactorController } from './two-factor/two-factor.controller';
+import { TwoFactorService } from './two-factor/two-factor.service';
 
 @Module({
-  controllers: [AuthController],
+  controllers: [AuthController, TwoFactorController],
   providers: [
     AuthService,
     OtpService,
     TokenService,
+    TwoFactorService,
     AccountProvisioningService,
     CaptchaVerifier,
     GoogleIdentityVerifier,
     AppleIdentityVerifier,
   ],
-  exports: [OtpService, TokenService],
+  exports: [OtpService, TokenService, TwoFactorService],
 })
 export class AuthModule {}

@@ -45,7 +45,7 @@ import {
   RecomputeDto,
   SuspendUserDto,
   UpdateRolesDto,
-  AdminUserDto,
+  AdminUserListDto,
 } from './dto/admin.dto';
 import {
   AppConfigDto,
@@ -91,6 +91,7 @@ import {
   UpdateTicketDto,
 } from './dto/support.dto';
 import { SupportService } from './support.service';
+import { TwoFactorService } from '../auth/two-factor/two-factor.service';
 
 const UUID = new ParseUUIDPipe();
 const FORM_LIMIT = { default: { limit: 5, ttl: 60_000 } };
@@ -348,6 +349,7 @@ export class PlatformAdminController {
     private readonly content: ContentService,
     private readonly support: SupportService,
     private readonly analytics: AnalyticsService,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
   // Users
@@ -356,7 +358,12 @@ export class PlatformAdminController {
   @RequirePermissions('users:read')
   @ResponseMessage('Users retrieved')
   @ApiOperation({ summary: 'Search users by name, username, email or phone' })
-  listUsers(@Query() query: AdminUserQueryDto): Promise<{ items: AdminUserDto[]; total: number }> {
+  @ApiEnvelopedResponse(AdminUserListDto, {
+    status: HttpStatus.OK,
+    description: 'Users',
+    message: 'Users retrieved',
+  })
+  listUsers(@Query() query: AdminUserQueryDto): Promise<AdminUserListDto> {
     return this.users.list(query);
   }
 
@@ -437,6 +444,27 @@ export class PlatformAdminController {
     @Param('userId', UUID) id: string,
   ): Promise<{ revoked: number }> {
     return this.users.revokeSessions(actor, id);
+  }
+
+  @Post('users/:userId/two-factor/reset')
+  @RequirePermissions('users:write')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Two-step verification reset')
+  @ApiOperation({
+    summary: 'Reset two-step verification (super admin only; signs the user out everywhere)',
+    description:
+      'For a lost phone: the person sets up an authenticator app again at their next sign-in.',
+  })
+  @ApiEmptyEnvelopedResponse({
+    status: HttpStatus.OK,
+    description: 'Reset',
+    message: 'Two-step verification reset',
+  })
+  async resetTwoFactor(
+    @CurrentUser() actor: AuthUser,
+    @Param('userId', UUID) id: string,
+  ): Promise<void> {
+    await this.twoFactor.reset(actor, id);
   }
 
   @Get('audit-logs')

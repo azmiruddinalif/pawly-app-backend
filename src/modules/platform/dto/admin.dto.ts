@@ -40,6 +40,11 @@ export class AdminUserQueryDto {
   @IsIn(['true', 'false'])
   suspended?: 'true' | 'false';
 
+  /** "true": only staff (super admin, ops, support, finance, content), for the team list */
+  @IsOptional()
+  @IsIn(['true'])
+  staff?: 'true';
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -67,6 +72,16 @@ export class AdminUserDto {
   createdAt!: Date;
   lastSeenAt!: Date | null;
   deletionRequestedAt!: Date | null;
+  /** An authenticator app is set up (required for staff) */
+  twoFactorEnabled!: boolean;
+  /** Unused two-step verification backup codes */
+  twoFactorBackupCodesLeft!: number;
+}
+
+export class AdminUserListDto {
+  items!: AdminUserDto[];
+  /** Matches before paging */
+  total!: number;
 }
 
 export class AdminUserDetailDto extends AdminUserDto {

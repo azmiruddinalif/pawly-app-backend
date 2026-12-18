@@ -42,7 +42,21 @@ describe('JwtAuthGuard', () => {
       workspaceId: 'w1',
       sessionId: 's1',
       roles: [UserRole.VET],
+      mfa: false,
     });
+  });
+
+  it('marks the user as two-step verified only when the token says so', async () => {
+    jwt.verifyAsync.mockResolvedValue({
+      sub: 'u1',
+      wid: 'w1',
+      sid: 's1',
+      roles: [UserRole.OPS],
+      mfa: true,
+    });
+    const context = httpContext({ headers: { authorization: 'Bearer good' } });
+    await guard.canActivate(context);
+    expect(context.request.user).toMatchObject({ roles: [UserRole.OPS], mfa: true });
   });
 
   it('defaults roles to empty and rejects invalid tokens with ACCESS_TOKEN_INVALID', async () => {
@@ -86,14 +100,40 @@ describe('RolesGuard', () => {
   it('requires every listed permission; SUPER_ADMIN has all of them', () => {
     const metadata = { [PERMISSIONS_KEY]: ['users:read', 'payments:refund'] };
     expect(
-      guard.canActivate(httpContext({ metadata, user: { roles: [UserRole.SUPER_ADMIN] } })),
+      guard.canActivate(
+        httpContext({ metadata, user: { roles: [UserRole.SUPER_ADMIN], mfa: true } }),
+      ),
     ).toBe(true);
     expect(() =>
-      guard.canActivate(httpContext({ metadata, user: { roles: [UserRole.SUPPORT] } })),
+      guard.canActivate(httpContext({ metadata, user: { roles: [UserRole.SUPPORT], mfa: true } })),
     ).toThrow('Missing permission: payments:refund');
     expect(
       guard.canActivate(
-        httpContext({ metadata, user: { roles: [UserRole.SUPPORT, UserRole.FINANCE] } }),
+        httpContext({
+          metadata,
+          user: { roles: [UserRole.SUPPORT, UserRole.FINANCE], mfa: true },
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it('requires two-step verification on permission (admin) routes only', () => {
+    const admin = { [PERMISSIONS_KEY]: ['users:read'] };
+    let error: unknown;
+    try {
+      guard.canActivate(httpContext({ metadata: admin, user: { roles: [UserRole.SUPER_ADMIN] } }));
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toMatchObject({ errorCode: 'TWO_FACTOR_REQUIRED', status: 403 });
+    // Missing permissions are reported first: a pet parent never sees the 2FA prompt.
+    expect(() =>
+      guard.canActivate(httpContext({ metadata: admin, user: { roles: [UserRole.PET_PARENT] } })),
+    ).toThrow('Missing permission: users:read');
+    // Role-only routes (vets, clinics) do not need it.
+    expect(
+      guard.canActivate(
+        httpContext({ metadata: { [ROLES_KEY]: [UserRole.VET] }, user: { roles: [UserRole.VET] } }),
       ),
     ).toBe(true);
   });

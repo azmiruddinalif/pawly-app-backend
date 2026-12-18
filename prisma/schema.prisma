@@ -71,11 +71,22 @@ model User {
   deletionRequestedAt    DateTime?          @map("deletion_requested_at") @db.Timestamptz(3)
   deletedAt              DateTime?          @map("deleted_at") @db.Timestamptz(3)
   lastSeenAt             DateTime?          @map("last_seen_at") @db.Timestamptz(3)
+  // Two-step verification for staff (KAN-173). Secrets are AES-GCM encrypted (FieldCipher).
+  /// Authenticator-app (TOTP) secret, set once the first code is confirmed.
+  totpSecret             String?            @map("totp_secret")
+  totpEnabledAt          DateTime?          @map("totp_enabled_at") @db.Timestamptz(3)
+  /// Secret shown during setup, waiting for its first code.
+  totpPendingSecret      String?            @map("totp_pending_secret")
+  /// Time step of the last accepted code, so a code cannot be used twice.
+  totpLastStep           Int?               @map("totp_last_step")
+  twoFactorFailures      Int                @default(0) @map("two_factor_failures")
+  twoFactorLockedUntil   DateTime?          @map("two_factor_locked_until") @db.Timestamptz(3)
   createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships      WorkspaceMember[]
   sessions         Session[]
+  twoFactorBackupCodes TwoFactorBackupCode[]
   notifications    Notification[]
   deviceTokens     DeviceToken[]
   ownedWorkspaces  Workspace[]       @relation("WorkspaceOwner")
@@ -162,12 +173,28 @@ model Session {
   ipAddress  String?   @map("ip_address") @db.VarChar(64)
   expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
   revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  /// When this session last passed two-step verification; admin routes need it within 12 hours.
+  mfaVerifiedAt DateTime? @map("mfa_verified_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@map("sessions")
+}
+
+/// One-time backup codes for two-step verification (SHA-256 hashes only).
+model TwoFactorBackupCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash") @db.Char(64)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("two_factor_backup_codes")
 }
 
 enum DataExportStatus {

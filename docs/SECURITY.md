@@ -18,6 +18,20 @@ Re-run the checklist at the end of this document before each major release.
 | **API9 Improper inventory management**                   | Versioned routes (`/api/v1`), the OpenAPI spec is generated from code, and CI blocks undeclared breaking changes (oasdiff). Health and metrics endpoints are excluded from the public spec                                                                                                                    | CI `openapi` job                                                                                                               |
 | **API10 Unsafe consumption of APIs**                     | Provider responses are validated before use. Payment status is mapped conservatively (anything unknown is not success). Webhooks are verified (constant-time token comparison) and handled idempotently. Every outbound call has a timeout (30 s providers, 10 s SMS)                                         | Sandbox suite, unit tests                                                                                                      |
 
+## Staff two-step verification (KAN-173)
+
+- Every admin route (`@RequirePermissions`) needs a session that passed two-step verification in the
+  last 12 hours; otherwise `403 TWO_FACTOR_REQUIRED`. Consumer routes are unaffected, so staff can
+  still use the apps.
+- Authenticator apps (TOTP, RFC 6238, 6 digits, 30 s, ±1 step); a code is refused once its time step
+  was used. Secrets are encrypted with `DATA_ENCRYPTION_KEY`; backup codes (10, one use each) are
+  stored as SHA-256 hashes only. SMS codes are not offered for staff.
+- Five wrong codes lock verification for 30 minutes. A super admin can reset someone's 2FA (lost
+  phone), which also ends their sessions. Setup, success, failure, lock and reset are audit-logged.
+- Flow: `POST /auth/login` → `GET /auth/2fa` → first time `POST /auth/2fa/setup` and
+  `/enable`, afterwards `POST /auth/2fa/verify` (code or backup code). Both return a new access
+  token for the same session; the refresh token is unchanged and refreshing keeps the verification.
+
 ## Data protection
 
 - **Medical records**: every read of a pet's medical data by a vet or clinic is written to
