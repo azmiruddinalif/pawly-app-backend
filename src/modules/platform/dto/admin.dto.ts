@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { ClientApp, UserRole } from '@prisma/client';
+import { type Permission, PERMISSIONS } from '../../../common/auth/permissions';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -76,6 +77,9 @@ export class AdminUserDto {
   twoFactorEnabled!: boolean;
   /** Unused two-step verification backup codes */
   twoFactorBackupCodesLeft!: number;
+  /** Permissions a Super admin ticked for this person; null = the role defaults */
+  @ApiProperty({ enum: PERMISSIONS, isArray: true, nullable: true, type: String })
+  permissions!: Permission[] | null;
 }
 
 export class AdminUserListDto {
@@ -108,6 +112,19 @@ export class UpdateRolesDto {
   @ArrayMaxSize(9)
   @IsEnum(UserRole, { each: true })
   roles!: UserRole[];
+}
+
+export class UpdatePermissionsDto {
+  /** Exactly what this person may do; at least one. The same list as the role defaults is stored as null @example ["users:read", "support:handle"] */
+  @ApiProperty({ enum: PERMISSIONS, isArray: true })
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Tick at least one permission' })
+  @ArrayMaxSize(PERMISSIONS.length)
+  @IsIn(PERMISSIONS, {
+    each: true,
+    message: 'Each permission must be one of: ' + PERMISSIONS.join(', '),
+  })
+  permissions!: Permission[];
 }
 
 export class SuspendUserDto {

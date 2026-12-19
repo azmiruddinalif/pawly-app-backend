@@ -53,7 +53,7 @@ export class TokenService {
   ): Promise<AuthTokensDto> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { roles: true, isSuspended: true, deletedAt: true },
+      select: { roles: true, permissions: true, isSuspended: true, deletedAt: true },
     });
     if (!user || user.deletedAt) {
       throw new AppException(
@@ -88,6 +88,7 @@ export class TokenService {
         workspaceId: activeWorkspaceId,
         sessionId: session.id,
         roles: user.roles,
+        permissions: user.permissions,
         mfaVerifiedAt: session.mfaVerifiedAt,
       }),
       refreshToken,
@@ -141,7 +142,9 @@ export class TokenService {
   ): Promise<{ accessToken: string; tokenType: string; expiresIn: number }> {
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },
-      include: { user: { select: { roles: true, isSuspended: true, deletedAt: true } } },
+      include: {
+        user: { select: { roles: true, permissions: true, isSuspended: true, deletedAt: true } },
+      },
     });
     if (!session || session.revokedAt || session.expiresAt <= new Date()) {
       throw new AppException(
@@ -160,6 +163,7 @@ export class TokenService {
         workspaceId: session.workspaceId!,
         sessionId,
         roles: session.user.roles,
+        permissions: session.user.permissions,
         mfaVerifiedAt: at,
       }),
       tokenType: 'Bearer',
@@ -231,6 +235,7 @@ export class TokenService {
     workspaceId: string;
     sessionId: string;
     roles: AccessTokenPayload['roles'];
+    permissions?: string[] | null;
     mfaVerifiedAt: Date | null;
   }): Promise<string> {
     const payload: AccessTokenPayload = {
@@ -239,6 +244,8 @@ export class TokenService {
       sid: claims.sessionId,
       roles: claims.roles,
       ...(isMfaFresh(claims.mfaVerifiedAt) ? { mfa: true } : {}),
+      // Only custom ticks travel in the token; role defaults are derived from roles.
+      ...(claims.permissions?.length ? { perms: claims.permissions } : {}),
     };
     return this.jwt.signAsync(payload);
   }

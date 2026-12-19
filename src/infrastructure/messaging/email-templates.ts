@@ -79,6 +79,47 @@ const TEMPLATES: Record<string, Record<Language, Template>> = {
     EN: { subject: '{{title}}', body: '{{body}}' },
     BN: { subject: '{{title}}', body: '{{body}}' },
   },
+  // Admin panel staff emails: English only (the admin panel is English).
+  adminAccessRequest: {
+    EN: {
+      subject: 'Pawly Admin: access request from {{fullName}}',
+      body: '{{fullName}} asked for access to the Pawly admin panel.\n\nName: {{fullName}}\nEmail: {{email}}\nRequested role: {{role}}\nTime: {{time}}\n\nReason:\n{{reason}}\n\nReview it here: {{link}}',
+    },
+    BN: {
+      subject: 'Pawly Admin: access request from {{fullName}}',
+      body: '{{fullName}} asked for access to the Pawly admin panel.\n\nName: {{fullName}}\nEmail: {{email}}\nRequested role: {{role}}\nTime: {{time}}\n\nReason:\n{{reason}}\n\nReview it here: {{link}}',
+    },
+  },
+  adminAccessApproved: {
+    EN: {
+      subject: 'Your Pawly Admin access was approved',
+      body: 'Hi {{fullName}},\n\nYour request for access to the Pawly admin panel was approved. Your role: {{role}}.\n\n{{nextStep}}\n\nSign in here: {{link}}\n\nYou will be asked to set up two-step verification with an authenticator app at your first sign-in.',
+    },
+    BN: {
+      subject: 'Your Pawly Admin access was approved',
+      body: 'Hi {{fullName}},\n\nYour request for access to the Pawly admin panel was approved. Your role: {{role}}.\n\n{{nextStep}}\n\nSign in here: {{link}}\n\nYou will be asked to set up two-step verification with an authenticator app at your first sign-in.',
+    },
+  },
+  adminSetPassword: {
+    EN: {
+      subject: 'Set your Pawly Admin password',
+      body: 'Hi {{fullName}},\n\nA Pawly admin account was created for {{email}}. Set your password with this link:\n\n{{link}}\n\nOr enter the code {{code}} on the password reset page. The link and code expire in {{hours}} hours. If you did not expect this, you can ignore this email.',
+    },
+    BN: {
+      subject: 'Set your Pawly Admin password',
+      body: 'Hi {{fullName}},\n\nA Pawly admin account was created for {{email}}. Set your password with this link:\n\n{{link}}\n\nOr enter the code {{code}} on the password reset page. The link and code expire in {{hours}} hours. If you did not expect this, you can ignore this email.',
+    },
+  },
+  adminAccessRejected: {
+    EN: {
+      subject: 'Your Pawly Admin access request',
+      body: 'Hi {{fullName}},\n\nThank you for your interest in the Pawly admin panel. We are not able to approve your access request at this time.\n\n{{reason}}\n\nIf you think this is a mistake, please reply to the person who asked you to request access.',
+    },
+    BN: {
+      subject: 'Your Pawly Admin access request',
+      body: 'Hi {{fullName}},\n\nThank you for your interest in the Pawly admin panel. We are not able to approve your access request at this time.\n\n{{reason}}\n\nIf you think this is a mistake, please reply to the person who asked you to request access.',
+    },
+  },
   householdInvite: {
     EN: {
       subject: '{{inviter}} invited you to {{household}} on Pawly',

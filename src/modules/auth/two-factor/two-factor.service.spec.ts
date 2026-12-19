@@ -1,5 +1,6 @@
 import { UserRole } from '@prisma/client';
 import { type AuthUser } from '../../../common/auth/auth-user';
+import { SuperAdminPolicy } from '../../../common/auth/super-admin.policy';
 import { type FieldCipher } from '../../../common/security/field-cipher';
 import { mockPrisma, type PrismaMock } from '../../../testing';
 import { type TokenService } from '../token.service';
@@ -54,6 +55,7 @@ describe('TwoFactorService', () => {
       tokens as unknown as TokenService,
       cipher,
       audit as never,
+      new SuperAdminPolicy({ get: () => 'root@pawly.test' } as never),
     );
     prisma.twoFactorBackupCode.count.mockResolvedValue(10);
     prisma.user.update.mockResolvedValue({});
@@ -237,6 +239,15 @@ describe('TwoFactorService', () => {
       expect(audit.record).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'user.2fa.reset', entityId: 'other' }),
       );
+    });
+
+    it('refuses to reset the default super admin for anyone else', async () => {
+      const superAdmin = actor({ roles: [UserRole.SUPER_ADMIN] });
+      prisma.user.findUnique.mockResolvedValue(user({ id: 'root', email: 'root@pawly.test' }));
+      await expect(service.reset(superAdmin, 'root')).rejects.toMatchObject({
+        errorCode: 'PROTECTED_SUPER_ADMIN',
+      });
+      expect(prisma.twoFactorBackupCode.deleteMany).not.toHaveBeenCalled();
     });
   });
 

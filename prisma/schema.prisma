@@ -47,6 +47,8 @@ model User {
   googleId               String?            @unique @map("google_id")
   appleId                String?            @unique @map("apple_id")
   roles                  UserRole[]         @default([PET_PARENT])
+  /// Admin permissions ticked by a Super admin; empty = the role defaults (the API shows null)
+  permissions            String[]           @default([])
   displayName            String?            @map("display_name") @db.VarChar(100)
   avatarUrl              String?            @map("avatar_url") @db.VarChar(500)
   language               Language           @default(EN)
@@ -234,6 +236,39 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+enum AccessRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// "Request access" from the admin panel sign-in page; a super admin approves or rejects it.
+model AccessRequest {
+  id               String              @id @default(uuid()) @db.Uuid
+  /// Stored lowercased. At most one PENDING request per email (enforced in code).
+  email            String              @db.VarChar(254)
+  fullName         String              @map("full_name") @db.VarChar(100)
+  /// A staff role other than SUPER_ADMIN.
+  requestedRole    UserRole            @map("requested_role")
+  reason           String              @db.VarChar(500)
+  status           AccessRequestStatus @default(PENDING)
+  /// The account, once one exists or is created on approval.
+  userId           String?             @map("user_id") @db.Uuid
+  reviewedByUserId String?             @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt       DateTime?           @map("reviewed_at") @db.Timestamptz(3)
+  rejectionReason  String?             @map("rejection_reason") @db.VarChar(500)
+  /// When super admins were last emailed about this request.
+  notifiedAt       DateTime?           @map("notified_at") @db.Timestamptz(3)
+  ip               String?             @db.VarChar(64)
+  userAgent        String?             @map("user_agent") @db.VarChar(500)
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([email, status])
+  @@index([status, createdAt])
+  @@map("access_requests")
 }
 
 // ─── Files ───────────────────────────────────────────────────────────────────

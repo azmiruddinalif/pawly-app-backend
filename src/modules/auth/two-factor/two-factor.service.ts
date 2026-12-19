@@ -4,6 +4,7 @@ import { type User } from '@prisma/client';
 import { AuditService } from '../../../common/audit/audit.service';
 import { type AuthUser } from '../../../common/auth/auth-user';
 import { isAdmin } from '../../../common/auth/permissions';
+import { SuperAdminPolicy } from '../../../common/auth/super-admin.policy';
 import { AppException } from '../../../common/exceptions/app.exception';
 import { badRequest, conflict, forbidden, notFound } from '../../../common/exceptions/errors';
 import { FieldCipher } from '../../../common/security/field-cipher';
@@ -43,6 +44,7 @@ export class TwoFactorService {
     private readonly tokens: TokenService,
     private readonly cipher: FieldCipher,
     private readonly audit: AuditService,
+    private readonly superAdmins: SuperAdminPolicy,
   ) {}
 
   async status(actor: AuthUser): Promise<TwoFactorStatusDto> {
@@ -198,6 +200,7 @@ export class TwoFactorService {
     }
     const target = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!target) throw notFound('USER_NOT_FOUND', 'User not found');
+    this.superAdmins.assertNotProtected(actor, target);
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: userId },

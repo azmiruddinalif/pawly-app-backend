@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { type UserRole } from '@prisma/client';
 import { AppException } from '../exceptions/app.exception';
 import { type AuthenticatedRequest } from './current-user.decorator';
-import { type Permission, permissionsOf } from './permissions';
+import { effectivePermissions, type Permission } from './permissions';
 import { PERMISSIONS_KEY, ROLES_KEY } from './roles.decorator';
 
 /**
@@ -37,7 +37,7 @@ export class RolesGuard implements CanActivate {
       throw forbidden(`This action requires one of these roles: ${roles.join(', ')}`);
     }
     if (permissions?.length) {
-      const granted = permissionsOf(user.roles);
+      const granted = effectivePermissions(user.roles, user.permissions);
       const missing = permissions.filter((permission) => !granted.has(permission));
       if (missing.length > 0) {
         throw forbidden(`Missing permission: ${missing.join(', ')}`);
