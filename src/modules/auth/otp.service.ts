@@ -34,8 +34,17 @@ export class OtpService {
     this.maxAttempts = config.get('OTP_MAX_ATTEMPTS', { infer: true });
   }
 
-  async issue(purpose: OtpPurpose, email: string): Promise<IssuedOtp> {
-    if (this.cooldown > 0) {
+  /**
+   * `ttlSeconds` lengthens the code's life (the set-password email for invited staff uses 72 h);
+   * `skipCooldown` is for codes the server sends on its own, not on a user's request.
+   */
+  async issue(
+    purpose: OtpPurpose,
+    email: string,
+    options: { ttlSeconds?: number; skipCooldown?: boolean } = {},
+  ): Promise<IssuedOtp> {
+    const ttl = options.ttlSeconds ?? this.ttl;
+    if (this.cooldown > 0 && !options.skipCooldown) {
       const acquired = await this.redis.set(
         this.cooldownKey(purpose, email),
         '1',
@@ -60,10 +69,10 @@ export class OtpService {
       .multi()
       .del(key)
       .hset(key, { hash: this.hash(purpose, email, code), attempts: 0 })
-      .expire(key, this.ttl)
+      .expire(key, ttl)
       .exec();
 
-    return { code, expiresInSeconds: this.ttl, resendAvailableInSeconds: this.cooldown };
+    return { code, expiresInSeconds: ttl, resendAvailableInSeconds: this.cooldown };
   }
 
   /** Consumes the code if it matches; throws otherwise. */

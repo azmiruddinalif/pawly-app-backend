@@ -52,6 +52,13 @@ services:
         value: info
       - key: UPLOAD_DIR
         value: /app/uploads
+      # Default Super admin and admin panel links; set the values in the dashboard.
+      - key: SUPER_ADMIN_EMAIL
+        sync: false
+      - key: SUPER_ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_PANEL_URL
+        sync: false
 
   - type: keyvalue
     name: pawly-redis

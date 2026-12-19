@@ -39,11 +39,17 @@ export async function createTestContext(): Promise<TestContext> {
     const cached = tokens.get(username);
     if (cached) return cached;
     // Real TokenService (same session row and JWT as /auth/login) so suites stay under the login
-    // rate limit; the login route itself is covered in auth-and-roles.int-spec.ts.
+    // rate limit; the login route itself is covered in auth-and-roles.int-spec.ts. Sessions count
+    // as two-step verified so admin routes work; two-factor.int-spec.ts covers the real flow.
     const user = await prisma.user.findUniqueOrThrow({ where: { username } });
     const { accessToken } = await app
       .get(TokenService)
-      .issue(user.id, { ipAddress: '127.0.0.1', userAgent: 'integration-tests' });
+      .issue(
+        user.id,
+        { ipAddress: '127.0.0.1', userAgent: 'integration-tests' },
+        undefined,
+        new Date(),
+      );
     tokens.set(username, accessToken);
     return accessToken;
   };

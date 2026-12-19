@@ -47,6 +47,8 @@ model User {
   googleId               String?            @unique @map("google_id")
   appleId                String?            @unique @map("apple_id")
   roles                  UserRole[]         @default([PET_PARENT])
+  /// Admin permissions ticked by a Super admin; empty = the role defaults (the API shows null)
+  permissions            String[]           @default([])
   displayName            String?            @map("display_name") @db.VarChar(100)
   avatarUrl              String?            @map("avatar_url") @db.VarChar(500)
   language               Language           @default(EN)
@@ -71,11 +73,22 @@ model User {
   deletionRequestedAt    DateTime?          @map("deletion_requested_at") @db.Timestamptz(3)
   deletedAt              DateTime?          @map("deleted_at") @db.Timestamptz(3)
   lastSeenAt             DateTime?          @map("last_seen_at") @db.Timestamptz(3)
+  // Two-step verification for staff (KAN-173). Secrets are AES-GCM encrypted (FieldCipher).
+  /// Authenticator-app (TOTP) secret, set once the first code is confirmed.
+  totpSecret             String?            @map("totp_secret")
+  totpEnabledAt          DateTime?          @map("totp_enabled_at") @db.Timestamptz(3)
+  /// Secret shown during setup, waiting for its first code.
+  totpPendingSecret      String?            @map("totp_pending_secret")
+  /// Time step of the last accepted code, so a code cannot be used twice.
+  totpLastStep           Int?               @map("totp_last_step")
+  twoFactorFailures      Int                @default(0) @map("two_factor_failures")
+  twoFactorLockedUntil   DateTime?          @map("two_factor_locked_until") @db.Timestamptz(3)
   createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships      WorkspaceMember[]
   sessions         Session[]
+  twoFactorBackupCodes TwoFactorBackupCode[]
   notifications    Notification[]
   deviceTokens     DeviceToken[]
   ownedWorkspaces  Workspace[]       @relation("WorkspaceOwner")
@@ -162,12 +175,28 @@ model Session {
   ipAddress  String?   @map("ip_address") @db.VarChar(64)
   expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
   revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  /// When this session last passed two-step verification; admin routes need it within 12 hours.
+  mfaVerifiedAt DateTime? @map("mfa_verified_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@map("sessions")
+}
+
+/// One-time backup codes for two-step verification (SHA-256 hashes only).
+model TwoFactorBackupCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash") @db.Char(64)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("two_factor_backup_codes")
 }
 
 enum DataExportStatus {
@@ -207,6 +236,39 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+enum AccessRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// "Request access" from the admin panel sign-in page; a super admin approves or rejects it.
+model AccessRequest {
+  id               String              @id @default(uuid()) @db.Uuid
+  /// Stored lowercased. At most one PENDING request per email (enforced in code).
+  email            String              @db.VarChar(254)
+  fullName         String              @map("full_name") @db.VarChar(100)
+  /// A staff role other than SUPER_ADMIN.
+  requestedRole    UserRole            @map("requested_role")
+  reason           String              @db.VarChar(500)
+  status           AccessRequestStatus @default(PENDING)
+  /// The account, once one exists or is created on approval.
+  userId           String?             @map("user_id") @db.Uuid
+  reviewedByUserId String?             @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt       DateTime?           @map("reviewed_at") @db.Timestamptz(3)
+  rejectionReason  String?             @map("rejection_reason") @db.VarChar(500)
+  /// When super admins were last emailed about this request.
+  notifiedAt       DateTime?           @map("notified_at") @db.Timestamptz(3)
+  ip               String?             @db.VarChar(64)
+  userAgent        String?             @map("user_agent") @db.VarChar(500)
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([email, status])
+  @@index([status, createdAt])
+  @@map("access_requests")
 }
 
 // ─── Files ───────────────────────────────────────────────────────────────────

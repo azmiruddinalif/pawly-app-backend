@@ -223,6 +223,86 @@ describe('TokenService', () => {
     });
   });
 
+  describe('two-step verification', () => {
+    const HOUR = 60 * 60 * 1000;
+    const decode = async (token: string) => jwt.verifyAsync<{ mfa?: boolean }>(token);
+
+    beforeEach(() => {
+      prisma.session.create.mockImplementation(({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({ id: 'session-2', ...data }),
+      );
+    });
+
+    it('adds the mfa claim only for a verification within 12 hours', async () => {
+      const fresh = await tokens.issue('user-1', client, undefined, new Date(Date.now() - HOUR));
+      expect((await decode(fresh.accessToken)).mfa).toBe(true);
+
+      const stale = await tokens.issue(
+        'user-1',
+        client,
+        undefined,
+        new Date(Date.now() - 13 * HOUR),
+      );
+      expect((await decode(stale.accessToken)).mfa).toBeUndefined();
+      expect(prisma.session.create).toHaveBeenLastCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ mfaVerifiedAt: null }) }),
+      );
+
+      const none = await tokens.issue('user-1', client);
+      expect((await decode(none.accessToken)).mfa).toBeUndefined();
+    });
+
+    it('carries the verification over when the refresh token rotates', async () => {
+      const verifiedAt = new Date(Date.now() - HOUR);
+      prisma.session.findUnique.mockResolvedValue({
+        id: 'session-1',
+        userId: 'user-1',
+        workspaceId: null,
+        deviceName: 'Pixel',
+        expiresAt: new Date(Date.now() + 60_000),
+        mfaVerifiedAt: verifiedAt,
+      });
+      prisma.session.updateMany.mockResolvedValue({ count: 1 });
+      const result = await tokens.rotate('old-refresh', {});
+      expect((await decode(result.accessToken)).mfa).toBe(true);
+      expect(prisma.session.create).toHaveBeenLastCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ mfaVerifiedAt: verifiedAt }) }),
+      );
+    });
+
+    it('marks a live session verified and signs a token for it', async () => {
+      prisma.session.findUnique.mockResolvedValue({
+        id: 'session-1',
+        userId: 'user-1',
+        workspaceId: 'ws-1',
+        revokedAt: null,
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { roles: [UserRole.OPS], isSuspended: false, deletedAt: null },
+      });
+      const result = await tokens.markMfaVerified('session-1');
+      const payload = await jwt.verifyAsync<{ sid: string; mfa: boolean; roles: string[] }>(
+        result.accessToken,
+      );
+      expect(payload).toMatchObject({ sid: 'session-1', mfa: true, roles: [UserRole.OPS] });
+      expect(prisma.session.update).toHaveBeenCalledWith({
+        where: { id: 'session-1' },
+        data: { mfaVerifiedAt: expect.any(Date) },
+      });
+    });
+
+    it('refuses to verify an ended session', async () => {
+      prisma.session.findUnique.mockResolvedValue({
+        id: 'session-1',
+        revokedAt: new Date(),
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { roles: [], isSuspended: false, deletedAt: null },
+      });
+      await expect(tokens.markMfaVerified('session-1')).rejects.toMatchObject({
+        errorCode: 'SESSION_ENDED',
+      });
+    });
+  });
+
   it('switches household only for members', async () => {
     prisma.workspaceMember.findUnique.mockResolvedValueOnce(null);
     await expect(tokens.switchWorkspace('user-1', 's1', 'ws-9', client)).rejects.toMatchObject({

@@ -1,4 +1,5 @@
 import { type User } from '@prisma/client';
+import { customPermissionsOf } from '../../common/auth/permissions';
 import { type UserProfileDto } from './dto/user-profile.dto';
 
 export function toUserProfile(user: User): UserProfileDto {
@@ -17,6 +18,7 @@ export function toUserProfile(user: User): UserProfileDto {
     avatarUrl: user.avatarUrl,
     language: user.language,
     roles: user.roles,
+    permissions: customPermissionsOf(user.permissions),
     country: user.country,
     state: user.state,
     city: user.city,

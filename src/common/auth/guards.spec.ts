@@ -42,7 +42,34 @@ describe('JwtAuthGuard', () => {
       workspaceId: 'w1',
       sessionId: 's1',
       roles: [UserRole.VET],
+      mfa: false,
     });
+  });
+
+  it('marks the user as two-step verified only when the token says so', async () => {
+    jwt.verifyAsync.mockResolvedValue({
+      sub: 'u1',
+      wid: 'w1',
+      sid: 's1',
+      roles: [UserRole.OPS],
+      mfa: true,
+    });
+    const context = httpContext({ headers: { authorization: 'Bearer good' } });
+    await guard.canActivate(context);
+    expect(context.request.user).toMatchObject({ roles: [UserRole.OPS], mfa: true });
+  });
+
+  it('carries custom admin permissions from the token', async () => {
+    jwt.verifyAsync.mockResolvedValue({
+      sub: 'u1',
+      wid: 'w1',
+      sid: 's1',
+      roles: [UserRole.SUPPORT],
+      perms: ['support:handle'],
+    });
+    const context = httpContext({ headers: { authorization: 'Bearer good' } });
+    await guard.canActivate(context);
+    expect(context.request.user).toMatchObject({ permissions: ['support:handle'] });
   });
 
   it('defaults roles to empty and rejects invalid tokens with ACCESS_TOKEN_INVALID', async () => {
@@ -86,16 +113,68 @@ describe('RolesGuard', () => {
   it('requires every listed permission; SUPER_ADMIN has all of them', () => {
     const metadata = { [PERMISSIONS_KEY]: ['users:read', 'payments:refund'] };
     expect(
-      guard.canActivate(httpContext({ metadata, user: { roles: [UserRole.SUPER_ADMIN] } })),
+      guard.canActivate(
+        httpContext({ metadata, user: { roles: [UserRole.SUPER_ADMIN], mfa: true } }),
+      ),
     ).toBe(true);
     expect(() =>
-      guard.canActivate(httpContext({ metadata, user: { roles: [UserRole.SUPPORT] } })),
+      guard.canActivate(httpContext({ metadata, user: { roles: [UserRole.SUPPORT], mfa: true } })),
     ).toThrow('Missing permission: payments:refund');
     expect(
       guard.canActivate(
-        httpContext({ metadata, user: { roles: [UserRole.SUPPORT, UserRole.FINANCE] } }),
+        httpContext({
+          metadata,
+          user: { roles: [UserRole.SUPPORT, UserRole.FINANCE], mfa: true },
+        }),
       ),
     ).toBe(true);
+  });
+
+  it('requires two-step verification on permission (admin) routes only', () => {
+    const admin = { [PERMISSIONS_KEY]: ['users:read'] };
+    let error: unknown;
+    try {
+      guard.canActivate(httpContext({ metadata: admin, user: { roles: [UserRole.SUPER_ADMIN] } }));
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toMatchObject({ errorCode: 'TWO_FACTOR_REQUIRED', status: 403 });
+    // Missing permissions are reported first: a pet parent never sees the 2FA prompt.
+    expect(() =>
+      guard.canActivate(httpContext({ metadata: admin, user: { roles: [UserRole.PET_PARENT] } })),
+    ).toThrow('Missing permission: users:read');
+    // Role-only routes (vets, clinics) do not need it.
+    expect(
+      guard.canActivate(
+        httpContext({ metadata: { [ROLES_KEY]: [UserRole.VET] }, user: { roles: [UserRole.VET] } }),
+      ),
+    ).toBe(true);
+  });
+
+  it('uses the permissions a Super admin ticked instead of the role defaults', () => {
+    const refunds = { [PERMISSIONS_KEY]: ['payments:refund'] };
+    const users = { [PERMISSIONS_KEY]: ['users:read'] };
+    // SUPPORT cannot refund by default, but can when ticked …
+    const ticked = { roles: [UserRole.SUPPORT], mfa: true, permissions: ['payments:refund'] };
+    expect(guard.canActivate(httpContext({ metadata: refunds, user: ticked }))).toBe(true);
+    // … and loses a default (users:read) that was not ticked.
+    expect(() => guard.canActivate(httpContext({ metadata: users, user: ticked }))).toThrow(
+      'Missing permission: users:read',
+    );
+  });
+
+  it('gives a Super admin every permission whatever was ticked', () => {
+    const refunds = { [PERMISSIONS_KEY]: ['payments:refund', 'audit:read'] };
+    const user = { roles: [UserRole.SUPER_ADMIN], mfa: true, permissions: ['users:read'] };
+    expect(guard.canActivate(httpContext({ metadata: refunds, user }))).toBe(true);
+  });
+
+  it('ignores ticks for someone without a staff role', () => {
+    const users = { [PERMISSIONS_KEY]: ['users:read'] };
+    const user = { roles: [UserRole.PET_PARENT], mfa: true, permissions: ['users:read'] };
+    expect(() => guard.canActivate(httpContext({ metadata: users, user }))).toThrow(
+      'Missing permission: users:read',
+    );
   });
 
   it('ignores non-HTTP contexts', () => {

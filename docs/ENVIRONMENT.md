@@ -56,6 +56,16 @@ if any value is invalid. Template: `.env.example`.
 | `CAPTCHA_PROVIDER` | `none` | `none`, `turnstile`, `recaptcha` or `hcaptcha` |
 | `CAPTCHA_SECRET_KEY` | none | Required when a provider is set |
 
+## Admin panel
+
+| Variable | Default | Description |
+|---|---|---|
+| `SUPER_ADMIN_EMAIL` | none | The default Super admin. At every startup the account is created (with the password below) or repaired: it gets SUPER_ADMIN back and a suspension or deletion is lifted. Only that account can demote, suspend or reset itself. Unset: skipped with a warning |
+| `SUPER_ADMIN_PASSWORD` | none | First password of the default Super admin, only used to create it (8–128 characters with a letter and a number). Never overwritten, so a changed password survives deploys. Set it as a secret; never commit it |
+| `ADMIN_PANEL_URL` | `http://localhost:5173` | Admin panel base URL for links in staff emails (`/settings?tab=access-requests`, `/sign-in`, `/reset-password`) |
+
+Pawly allows at most 3 Super admins (suspended ones count). Access requests and approval emails need `MAIL_TRANSPORT=smtp` to reach anyone.
+
 ## Mail
 
 | Variable | Default | Description |
