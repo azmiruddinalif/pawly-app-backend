@@ -47,8 +47,6 @@ model User {
   googleId               String?            @unique @map("google_id")
   appleId                String?            @unique @map("apple_id")
   roles                  UserRole[]         @default([PET_PARENT])
-  /// Admin permissions ticked by a Super admin; empty = the role defaults (the API shows null)
-  permissions            String[]           @default([])
   displayName            String?            @map("display_name") @db.VarChar(100)
   avatarUrl              String?            @map("avatar_url") @db.VarChar(500)
   language               Language           @default(EN)
@@ -86,19 +84,19 @@ model User {
   createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships      WorkspaceMember[]
-  sessions         Session[]
+  memberships          WorkspaceMember[]
+  sessions             Session[]
   twoFactorBackupCodes TwoFactorBackupCode[]
-  notifications    Notification[]
-  deviceTokens     DeviceToken[]
-  ownedWorkspaces  Workspace[]       @relation("WorkspaceOwner")
-  vetProfile       VetProfile?
-  clinicMembers    ClinicMember[]
-  sellerMembers    SellerMember[]
-  addresses        Address[]
-  cart             Cart?
-  dataExports      DataExportRequest[]
-  referralCode     ReferralCode?
+  notifications        Notification[]
+  deviceTokens         DeviceToken[]
+  ownedWorkspaces      Workspace[]           @relation("WorkspaceOwner")
+  vetProfile           VetProfile?
+  clinicMembers        ClinicMember[]
+  sellerMembers        SellerMember[]
+  addresses            Address[]
+  cart                 Cart?
+  dataExports          DataExportRequest[]
+  referralCode         ReferralCode?
 
   @@index([deletedAt])
   @@map("users")
@@ -143,18 +141,18 @@ model WorkspaceMember {
 }
 
 model HouseholdInvite {
-  id              String    @id @default(uuid()) @db.Uuid
-  workspaceId     String    @map("workspace_id") @db.Uuid
-  invitedByUserId String    @map("invited_by_user_id") @db.Uuid
+  id               String    @id @default(uuid()) @db.Uuid
+  workspaceId      String    @map("workspace_id") @db.Uuid
+  invitedByUserId  String    @map("invited_by_user_id") @db.Uuid
   /// Email, phone or username of the invitee, as typed.
-  contact         String    @db.VarChar(255)
+  contact          String    @db.VarChar(255)
   /// Short code shared with the invitee (stored hashed).
-  codeHash        String    @unique @map("code_hash")
-  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
-  acceptedAt      DateTime? @map("accepted_at") @db.Timestamptz(3)
-  acceptedByUserId String?  @map("accepted_by_user_id") @db.Uuid
-  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  codeHash         String    @unique @map("code_hash")
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt       DateTime? @map("accepted_at") @db.Timestamptz(3)
+  acceptedByUserId String?   @map("accepted_by_user_id") @db.Uuid
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
@@ -164,20 +162,20 @@ model HouseholdInvite {
 
 /// One row per refresh token family member; rotated on every refresh.
 model Session {
-  id         String    @id @default(uuid()) @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
   /// SHA-256 of the opaque refresh token.
-  tokenHash  String    @unique @map("token_hash")
+  tokenHash     String    @unique @map("token_hash")
   /// Household the session acts in (switchable).
-  workspaceId String?  @map("workspace_id") @db.Uuid
-  deviceName String?   @map("device_name") @db.VarChar(100)
-  userAgent  String?   @map("user_agent") @db.VarChar(255)
-  ipAddress  String?   @map("ip_address") @db.VarChar(64)
-  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
-  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  workspaceId   String?   @map("workspace_id") @db.Uuid
+  deviceName    String?   @map("device_name") @db.VarChar(100)
+  userAgent     String?   @map("user_agent") @db.VarChar(255)
+  ipAddress     String?   @map("ip_address") @db.VarChar(64)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
   /// When this session last passed two-step verification; admin routes need it within 12 hours.
   mfaVerifiedAt DateTime? @map("mfa_verified_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -222,53 +220,20 @@ model DataExportRequest {
 
 /// Every admin action and every sensitive change (append-only).
 model AuditLog {
-  id          String   @id @default(uuid()) @db.Uuid
-  actorUserId String?  @map("actor_user_id") @db.Uuid
+  id          String     @id @default(uuid()) @db.Uuid
+  actorUserId String?    @map("actor_user_id") @db.Uuid
   actorRoles  UserRole[] @map("actor_roles")
-  action      String   @db.VarChar(100)
-  entityType  String?  @map("entity_type") @db.VarChar(50)
-  entityId    String?  @map("entity_id") @db.VarChar(64)
+  action      String     @db.VarChar(100)
+  entityType  String?    @map("entity_type") @db.VarChar(50)
+  entityId    String?    @map("entity_id") @db.VarChar(64)
   data        Json?
-  ipAddress   String?  @map("ip_address") @db.VarChar(64)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  ipAddress   String?    @map("ip_address") @db.VarChar(64)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([actorUserId, createdAt])
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
-}
-
-enum AccessRequestStatus {
-  PENDING
-  APPROVED
-  REJECTED
-}
-
-/// "Request access" from the admin panel sign-in page; a super admin approves or rejects it.
-model AccessRequest {
-  id               String              @id @default(uuid()) @db.Uuid
-  /// Stored lowercased. At most one PENDING request per email (enforced in code).
-  email            String              @db.VarChar(254)
-  fullName         String              @map("full_name") @db.VarChar(100)
-  /// A staff role other than SUPER_ADMIN.
-  requestedRole    UserRole            @map("requested_role")
-  reason           String              @db.VarChar(500)
-  status           AccessRequestStatus @default(PENDING)
-  /// The account, once one exists or is created on approval.
-  userId           String?             @map("user_id") @db.Uuid
-  reviewedByUserId String?             @map("reviewed_by_user_id") @db.Uuid
-  reviewedAt       DateTime?           @map("reviewed_at") @db.Timestamptz(3)
-  rejectionReason  String?             @map("rejection_reason") @db.VarChar(500)
-  /// When super admins were last emailed about this request.
-  notifiedAt       DateTime?           @map("notified_at") @db.Timestamptz(3)
-  ip               String?             @db.VarChar(64)
-  userAgent        String?             @map("user_agent") @db.VarChar(500)
-  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
-
-  @@index([email, status])
-  @@index([status, createdAt])
-  @@map("access_requests")
 }
 
 // ─── Files ───────────────────────────────────────────────────────────────────
@@ -332,23 +297,23 @@ enum PlanAudience {
 }
 
 model Plan {
-  id          String          @id @default(uuid()) @db.Uuid
-  code        String          @unique @db.VarChar(50)
-  name        String          @db.VarChar(100)
-  description String?         @db.VarChar(500)
-  audience    PlanAudience    @default(PET_PARENT)
+  id           String          @id @default(uuid()) @db.Uuid
+  code         String          @unique @db.VarChar(50)
+  name         String          @db.VarChar(100)
+  description  String?         @db.VarChar(500)
+  audience     PlanAudience    @default(PET_PARENT)
   /// Price in the smallest currency unit (paisa for BDT).
-  priceMinor  Int             @map("price_minor")
-  currency    String          @db.Char(3)
-  interval    BillingInterval
-  features    String[]
+  priceMinor   Int             @map("price_minor")
+  currency     String          @db.Char(3)
+  interval     BillingInterval
+  features     String[]
   /// Server-enforced limits, e.g. {"maxPets": 10, "sense": true, "householdMembers": 6, "staffSeats": 3}.
-  entitlements Json           @default("{}")
-  trialDays   Int             @default(0) @map("trial_days")
-  isActive    Boolean         @default(true) @map("is_active")
-  sortOrder   Int             @default(0) @map("sort_order")
-  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  entitlements Json            @default("{}")
+  trialDays    Int             @default(0) @map("trial_days")
+  isActive     Boolean         @default(true) @map("is_active")
+  sortOrder    Int             @default(0) @map("sort_order")
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   subscriptions Subscription[]
 
@@ -364,29 +329,29 @@ enum SubscriptionStatus {
 }
 
 model Subscription {
-  id                String             @id @default(uuid()) @db.Uuid
+  id                 String             @id @default(uuid()) @db.Uuid
   /// Exactly one subscriber: a household, a vet or a clinic.
-  workspaceId       String?            @unique @map("workspace_id") @db.Uuid
-  vetProfileId      String?            @unique @map("vet_profile_id") @db.Uuid
-  clinicId          String?            @unique @map("clinic_id") @db.Uuid
-  planId            String?            @map("plan_id") @db.Uuid
-  status            SubscriptionStatus
-  trialStartedAt    DateTime?          @map("trial_started_at") @db.Timestamptz(3)
-  trialEndsAt       DateTime?          @map("trial_ends_at") @db.Timestamptz(3)
-  currentPeriodStart DateTime?         @map("current_period_start") @db.Timestamptz(3)
-  currentPeriodEnd  DateTime?          @map("current_period_end") @db.Timestamptz(3)
+  workspaceId        String?            @unique @map("workspace_id") @db.Uuid
+  vetProfileId       String?            @unique @map("vet_profile_id") @db.Uuid
+  clinicId           String?            @unique @map("clinic_id") @db.Uuid
+  planId             String?            @map("plan_id") @db.Uuid
+  status             SubscriptionStatus
+  trialStartedAt     DateTime?          @map("trial_started_at") @db.Timestamptz(3)
+  trialEndsAt        DateTime?          @map("trial_ends_at") @db.Timestamptz(3)
+  currentPeriodStart DateTime?          @map("current_period_start") @db.Timestamptz(3)
+  currentPeriodEnd   DateTime?          @map("current_period_end") @db.Timestamptz(3)
   /// Paid access continues until this instant after a failed renewal.
-  graceEndsAt       DateTime?          @map("grace_ends_at") @db.Timestamptz(3)
-  cancelAtPeriodEnd Boolean            @default(false) @map("cancel_at_period_end")
-  canceledAt        DateTime?          @map("canceled_at") @db.Timestamptz(3)
-  autoRenew         Boolean            @default(true) @map("auto_renew")
-  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  graceEndsAt        DateTime?          @map("grace_ends_at") @db.Timestamptz(3)
+  cancelAtPeriodEnd  Boolean            @default(false) @map("cancel_at_period_end")
+  canceledAt         DateTime?          @map("canceled_at") @db.Timestamptz(3)
+  autoRenew          Boolean            @default(true) @map("auto_renew")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  workspace  Workspace?  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  vetProfile VetProfile? @relation(fields: [vetProfileId], references: [id], onDelete: Cascade)
-  clinic     Clinic?     @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-  plan       Plan?       @relation(fields: [planId], references: [id])
+  workspace  Workspace?            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  vetProfile VetProfile?           @relation(fields: [vetProfileId], references: [id], onDelete: Cascade)
+  clinic     Clinic?               @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  plan       Plan?                 @relation(fields: [planId], references: [id])
   invoices   SubscriptionInvoice[]
 
   @@index([status, currentPeriodEnd])
@@ -394,18 +359,18 @@ model Subscription {
 }
 
 model SubscriptionInvoice {
-  id             String   @id @default(uuid()) @db.Uuid
-  subscriptionId String   @map("subscription_id") @db.Uuid
-  planId         String   @map("plan_id") @db.Uuid
-  amountMinor    Int      @map("amount_minor")
-  discountMinor  Int      @default(0) @map("discount_minor")
-  currency       String   @db.Char(3)
-  periodStart    DateTime @map("period_start") @db.Timestamptz(3)
-  periodEnd      DateTime @map("period_end") @db.Timestamptz(3)
-  paymentId      String?  @unique @map("payment_id") @db.Uuid
-  couponCode     String?  @map("coupon_code") @db.VarChar(50)
+  id             String    @id @default(uuid()) @db.Uuid
+  subscriptionId String    @map("subscription_id") @db.Uuid
+  planId         String    @map("plan_id") @db.Uuid
+  amountMinor    Int       @map("amount_minor")
+  discountMinor  Int       @default(0) @map("discount_minor")
+  currency       String    @db.Char(3)
+  periodStart    DateTime  @map("period_start") @db.Timestamptz(3)
+  periodEnd      DateTime  @map("period_end") @db.Timestamptz(3)
+  paymentId      String?   @unique @map("payment_id") @db.Uuid
+  couponCode     String?   @map("coupon_code") @db.VarChar(50)
   paidAt         DateTime? @map("paid_at") @db.Timestamptz(3)
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
 
@@ -417,13 +382,13 @@ model SubscriptionInvoice {
 
 /// Species reference data.
 model PetCategory {
-  id        String   @id @default(uuid()) @db.Uuid
-  code      String   @unique @db.VarChar(50)
-  name      String   @db.VarChar(100)
-  nameBn    String?  @map("name_bn") @db.VarChar(100)
-  emoji     String?  @db.VarChar(16)
-  sortOrder Int      @default(0) @map("sort_order")
-  isActive  Boolean  @default(true) @map("is_active")
+  id        String  @id @default(uuid()) @db.Uuid
+  code      String  @unique @db.VarChar(50)
+  name      String  @db.VarChar(100)
+  nameBn    String? @map("name_bn") @db.VarChar(100)
+  emoji     String? @db.VarChar(16)
+  sortOrder Int     @default(0) @map("sort_order")
+  isActive  Boolean @default(true) @map("is_active")
 
   pets             Pet[]
   breeds           Breed[]
@@ -472,8 +437,8 @@ model Pet {
   updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt      DateTime?  @map("deleted_at") @db.Timestamptz(3)
 
-  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  category      PetCategory    @relation(fields: [categoryId], references: [id])
+  workspace     Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  category      PetCategory      @relation(fields: [categoryId], references: [id])
   healthRecords HealthRecord[]
   routines      Routine[]
   routineLogs   RoutineLog[]
@@ -501,31 +466,31 @@ enum HealthRecordType {
 }
 
 model HealthRecord {
-  id             String           @id @default(uuid()) @db.Uuid
-  workspaceId    String           @map("workspace_id") @db.Uuid
-  petId          String           @map("pet_id") @db.Uuid
-  type           HealthRecordType
-  name           String           @db.VarChar(200)
+  id              String           @id @default(uuid()) @db.Uuid
+  workspaceId     String           @map("workspace_id") @db.Uuid
+  petId           String           @map("pet_id") @db.Uuid
+  type            HealthRecordType
+  name            String           @db.VarChar(200)
   /// Date given / diagnosed / occurred / visited / started.
-  date           DateTime?        @db.Date
+  date            DateTime?        @db.Date
   /// Vaccines and medications: when the next dose is due. Drives due-date alerts.
-  nextDueDate    DateTime?        @map("next_due_date") @db.Date
+  nextDueDate     DateTime?        @map("next_due_date") @db.Date
   /// Medications: last day of the course.
-  endDate        DateTime?        @map("end_date") @db.Date
-  dosage         String?          @db.VarChar(100)
-  frequency      String?          @db.VarChar(100)
-  vetName        String?          @map("vet_name") @db.VarChar(100)
-  clinicName     String?          @map("clinic_name") @db.VarChar(150)
-  notes          String?          @db.VarChar(2000)
+  endDate         DateTime?        @map("end_date") @db.Date
+  dosage          String?          @db.VarChar(100)
+  frequency       String?          @db.VarChar(100)
+  vetName         String?          @map("vet_name") @db.VarChar(100)
+  clinicName      String?          @map("clinic_name") @db.VarChar(150)
+  notes           String?          @db.VarChar(2000)
   /// Ids of private `files` (lab reports, certificates, prescriptions).
-  attachmentIds  String[]         @map("attachment_ids")
+  attachmentIds   String[]         @map("attachment_ids")
   /// Set when written by a vet during a consultation.
-  vetProfileId   String?          @map("vet_profile_id") @db.Uuid
-  consultationId String?          @map("consultation_id") @db.Uuid
-  createdByUserId String?         @map("created_by_user_id") @db.Uuid
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt      DateTime?        @map("deleted_at") @db.Timestamptz(3)
+  vetProfileId    String?          @map("vet_profile_id") @db.Uuid
+  consultationId  String?          @map("consultation_id") @db.Uuid
+  createdByUserId String?          @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt       DateTime?        @map("deleted_at") @db.Timestamptz(3)
 
   pet Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
 
@@ -536,12 +501,12 @@ model HealthRecord {
 }
 
 model WeightEntry {
-  id          String   @id @default(uuid()) @db.Uuid
-  petId       String   @map("pet_id") @db.Uuid
-  weightKg    Decimal  @map("weight_kg") @db.Decimal(6, 2)
-  measuredAt  DateTime @map("measured_at") @db.Timestamptz(3)
-  source      String   @default("manual") @db.VarChar(20)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id         String   @id @default(uuid()) @db.Uuid
+  petId      String   @map("pet_id") @db.Uuid
+  weightKg   Decimal  @map("weight_kg") @db.Decimal(6, 2)
+  measuredAt DateTime @map("measured_at") @db.Timestamptz(3)
+  source     String   @default("manual") @db.VarChar(20)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   pet Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
 
@@ -607,21 +572,21 @@ enum RoutineFrequency {
 }
 
 model RoutineTemplate {
-  id                    String           @id @default(uuid()) @db.Uuid
-  categoryId            String           @map("category_id") @db.Uuid
+  id           String           @id @default(uuid()) @db.Uuid
+  categoryId   String           @map("category_id") @db.Uuid
   /// Inclusive age band in months; null = any age.
-  minAgeMonths          Int?             @map("min_age_months")
-  maxAgeMonths          Int?             @map("max_age_months")
-  title                 String           @db.VarChar(100)
-  titleBn               String?          @map("title_bn") @db.VarChar(100)
-  type                  RoutineType
-  emoji                 String?          @db.VarChar(16)
-  frequency             RoutineFrequency
-  daysOfWeek            Int[]            @map("days_of_week")
-  times                 String[]
-  notes                 String?          @db.VarChar(500)
-  sortOrder             Int              @default(0) @map("sort_order")
-  isActive              Boolean          @default(true) @map("is_active")
+  minAgeMonths Int?             @map("min_age_months")
+  maxAgeMonths Int?             @map("max_age_months")
+  title        String           @db.VarChar(100)
+  titleBn      String?          @map("title_bn") @db.VarChar(100)
+  type         RoutineType
+  emoji        String?          @db.VarChar(16)
+  frequency    RoutineFrequency
+  daysOfWeek   Int[]            @map("days_of_week")
+  times        String[]
+  notes        String?          @db.VarChar(500)
+  sortOrder    Int              @default(0) @map("sort_order")
+  isActive     Boolean          @default(true) @map("is_active")
 
   category PetCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
 
@@ -670,17 +635,17 @@ enum RoutineLogStatus {
 }
 
 model RoutineLog {
-  id              String           @id @default(uuid()) @db.Uuid
-  workspaceId     String           @map("workspace_id") @db.Uuid
-  routineId       String           @map("routine_id") @db.Uuid
-  petId           String           @map("pet_id") @db.Uuid
-  loggedByUserId  String           @map("logged_by_user_id") @db.Uuid
+  id             String           @id @default(uuid()) @db.Uuid
+  workspaceId    String           @map("workspace_id") @db.Uuid
+  routineId      String           @map("routine_id") @db.Uuid
+  petId          String           @map("pet_id") @db.Uuid
+  loggedByUserId String           @map("logged_by_user_id") @db.Uuid
   /// The UTC instant of the occurrence this log resolves.
-  scheduledFor    DateTime         @map("scheduled_for") @db.Timestamptz(3)
-  status          RoutineLogStatus
-  note            String?          @db.VarChar(500)
-  loggedAt        DateTime         @default(now()) @map("logged_at") @db.Timestamptz(3)
-  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  scheduledFor   DateTime         @map("scheduled_for") @db.Timestamptz(3)
+  status         RoutineLogStatus
+  note           String?          @db.VarChar(500)
+  loggedAt       DateTime         @default(now()) @map("logged_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   routine Routine @relation(fields: [routineId], references: [id], onDelete: Cascade)
   pet     Pet     @relation(fields: [petId], references: [id], onDelete: Cascade)
@@ -884,12 +849,12 @@ model VetProfile {
   createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  chambers      Chamber[]
-  availability  AvailabilityRule[]
-  leaves        VetLeave[]
-  bookings      Booking[]
-  subscription  Subscription?
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chambers           Chamber[]
+  availability       AvailabilityRule[]
+  leaves             VetLeave[]
+  bookings           Booking[]
+  subscription       Subscription?
   verificationEvents VerificationEvent[]
 
   @@index([status])
@@ -914,20 +879,20 @@ model VerificationEvent {
 }
 
 model Clinic {
-  id            String             @id @default(uuid()) @db.Uuid
-  ownerUserId   String             @map("owner_user_id") @db.Uuid
-  name          String             @db.VarChar(150)
-  slug          String             @unique @db.VarChar(160)
-  status        VerificationStatus @default(SUBMITTED)
-  phone         String?            @db.VarChar(20)
-  email         String?            @db.VarChar(255)
-  logoUrl       String?            @map("logo_url") @db.VarChar(500)
-  about         String?            @db.VarChar(2000)
-  tradeLicenseNo String?           @map("trade_license_no") @db.VarChar(100)
-  timezone      String             @default("Asia/Dhaka") @db.VarChar(64)
-  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt     DateTime?          @map("deleted_at") @db.Timestamptz(3)
+  id             String             @id @default(uuid()) @db.Uuid
+  ownerUserId    String             @map("owner_user_id") @db.Uuid
+  name           String             @db.VarChar(150)
+  slug           String             @unique @db.VarChar(160)
+  status         VerificationStatus @default(SUBMITTED)
+  phone          String?            @db.VarChar(20)
+  email          String?            @db.VarChar(255)
+  logoUrl        String?            @map("logo_url") @db.VarChar(500)
+  about          String?            @db.VarChar(2000)
+  tradeLicenseNo String?            @map("trade_license_no") @db.VarChar(100)
+  timezone       String             @default("Asia/Dhaka") @db.VarChar(64)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt      DateTime?          @map("deleted_at") @db.Timestamptz(3)
 
   members      ClinicMember[]
   chambers     Chamber[]
@@ -958,22 +923,22 @@ model ClinicMember {
 
 /// A place where a vet sees patients (own chamber or a clinic location).
 model Chamber {
-  id           String    @id @default(uuid()) @db.Uuid
-  vetProfileId String?   @map("vet_profile_id") @db.Uuid
-  clinicId     String?   @map("clinic_id") @db.Uuid
-  name         String    @db.VarChar(150)
-  address      String    @db.VarChar(300)
-  area         String?   @db.VarChar(100)
-  city         String    @db.VarChar(100)
+  id           String                                @id @default(uuid()) @db.Uuid
+  vetProfileId String?                               @map("vet_profile_id") @db.Uuid
+  clinicId     String?                               @map("clinic_id") @db.Uuid
+  name         String                                @db.VarChar(150)
+  address      String                                @db.VarChar(300)
+  area         String?                               @db.VarChar(100)
+  city         String                                @db.VarChar(100)
   latitude     Float
   longitude    Float
   /// PostGIS point kept in sync with latitude/longitude (written by raw SQL).
   location     Unsupported("geography(Point,4326)")?
-  phone        String?   @db.VarChar(20)
-  timezone     String    @default("Asia/Dhaka") @db.VarChar(64)
-  isActive     Boolean   @default(true) @map("is_active")
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  phone        String?                               @db.VarChar(20)
+  timezone     String                                @default("Asia/Dhaka") @db.VarChar(64)
+  isActive     Boolean                               @default(true) @map("is_active")
+  createdAt    DateTime                              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime                              @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   vetProfile   VetProfile?        @relation(fields: [vetProfileId], references: [id], onDelete: Cascade)
   clinic       Clinic?            @relation(fields: [clinicId], references: [id], onDelete: Cascade)
@@ -1038,32 +1003,32 @@ enum BookingStatus {
 }
 
 model Booking {
-  id              String        @id @default(uuid()) @db.Uuid
-  reference       String        @unique @db.VarChar(20)
-  userId          String        @map("user_id") @db.Uuid
-  workspaceId     String        @map("workspace_id") @db.Uuid
-  petId           String        @map("pet_id") @db.Uuid
-  vetProfileId    String        @map("vet_profile_id") @db.Uuid
-  chamberId       String?       @map("chamber_id") @db.Uuid
-  clinicId        String?       @map("clinic_id") @db.Uuid
-  mode            ConsultMode
-  startsAt        DateTime      @map("starts_at") @db.Timestamptz(3)
-  endsAt          DateTime      @map("ends_at") @db.Timestamptz(3)
-  status          BookingStatus
-  feeMinor        Int           @map("fee_minor")
-  discountMinor   Int           @default(0) @map("discount_minor")
-  currency        String        @default("BDT") @db.Char(3)
-  couponCode      String?       @map("coupon_code") @db.VarChar(50)
-  paymentId       String?       @unique @map("payment_id") @db.Uuid
-  reason          String?       @db.VarChar(1000)
-  externalUrl     String?       @map("external_url") @db.VarChar(500)
-  cancelReason    String?       @map("cancel_reason") @db.VarChar(500)
-  canceledByUserId String?      @map("canceled_by_user_id") @db.Uuid
-  canceledAt      DateTime?     @map("canceled_at") @db.Timestamptz(3)
-  rescheduledFromId String?     @map("rescheduled_from_id") @db.Uuid
-  holdExpiresAt   DateTime?     @map("hold_expires_at") @db.Timestamptz(3)
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                String        @id @default(uuid()) @db.Uuid
+  reference         String        @unique @db.VarChar(20)
+  userId            String        @map("user_id") @db.Uuid
+  workspaceId       String        @map("workspace_id") @db.Uuid
+  petId             String        @map("pet_id") @db.Uuid
+  vetProfileId      String        @map("vet_profile_id") @db.Uuid
+  chamberId         String?       @map("chamber_id") @db.Uuid
+  clinicId          String?       @map("clinic_id") @db.Uuid
+  mode              ConsultMode
+  startsAt          DateTime      @map("starts_at") @db.Timestamptz(3)
+  endsAt            DateTime      @map("ends_at") @db.Timestamptz(3)
+  status            BookingStatus
+  feeMinor          Int           @map("fee_minor")
+  discountMinor     Int           @default(0) @map("discount_minor")
+  currency          String        @default("BDT") @db.Char(3)
+  couponCode        String?       @map("coupon_code") @db.VarChar(50)
+  paymentId         String?       @unique @map("payment_id") @db.Uuid
+  reason            String?       @db.VarChar(1000)
+  externalUrl       String?       @map("external_url") @db.VarChar(500)
+  cancelReason      String?       @map("cancel_reason") @db.VarChar(500)
+  canceledByUserId  String?       @map("canceled_by_user_id") @db.Uuid
+  canceledAt        DateTime?     @map("canceled_at") @db.Timestamptz(3)
+  rescheduledFromId String?       @map("rescheduled_from_id") @db.Uuid
+  holdExpiresAt     DateTime?     @map("hold_expires_at") @db.Timestamptz(3)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   pet          Pet           @relation(fields: [petId], references: [id])
   vetProfile   VetProfile    @relation(fields: [vetProfileId], references: [id])
@@ -1097,17 +1062,17 @@ enum ConsultationStatus {
 }
 
 model Consultation {
-  id               String             @id @default(uuid()) @db.Uuid
-  bookingId        String             @unique @map("booking_id") @db.Uuid
-  status           ConsultationStatus @default(SCHEDULED)
-  parentJoinedAt   DateTime?          @map("parent_joined_at") @db.Timestamptz(3)
-  startedAt        DateTime?          @map("started_at") @db.Timestamptz(3)
-  endedAt          DateTime?          @map("ended_at") @db.Timestamptz(3)
-  summary          String?            @db.VarChar(4000)
-  followUpInDays   Int?               @map("follow_up_in_days")
-  followUpNote     String?            @map("follow_up_note") @db.VarChar(500)
-  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id             String             @id @default(uuid()) @db.Uuid
+  bookingId      String             @unique @map("booking_id") @db.Uuid
+  status         ConsultationStatus @default(SCHEDULED)
+  parentJoinedAt DateTime?          @map("parent_joined_at") @db.Timestamptz(3)
+  startedAt      DateTime?          @map("started_at") @db.Timestamptz(3)
+  endedAt        DateTime?          @map("ended_at") @db.Timestamptz(3)
+  summary        String?            @db.VarChar(4000)
+  followUpInDays Int?               @map("follow_up_in_days")
+  followUpNote   String?            @map("follow_up_note") @db.VarChar(500)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   booking       Booking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   messages      ConsultMessage[]
@@ -1195,11 +1160,11 @@ model Review {
 }
 
 model ReviewReport {
-  id         String   @id @default(uuid()) @db.Uuid
-  reviewId   String   @map("review_id") @db.Uuid
-  reporterUserId String @map("reporter_user_id") @db.Uuid
-  reason     String   @db.VarChar(500)
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id             String   @id @default(uuid()) @db.Uuid
+  reviewId       String   @map("review_id") @db.Uuid
+  reporterUserId String   @map("reporter_user_id") @db.Uuid
+  reason         String   @db.VarChar(500)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@unique([reviewId, reporterUserId])
   @@map("review_reports")
@@ -1263,14 +1228,14 @@ model SellerMember {
 }
 
 model ProductCategory {
-  id        String   @id @default(uuid()) @db.Uuid
-  parentId  String?  @map("parent_id") @db.Uuid
-  name      String   @db.VarChar(100)
-  nameBn    String?  @map("name_bn") @db.VarChar(100)
-  slug      String   @unique @db.VarChar(120)
-  imageUrl  String?  @map("image_url") @db.VarChar(500)
-  sortOrder Int      @default(0) @map("sort_order")
-  isActive  Boolean  @default(true) @map("is_active")
+  id        String  @id @default(uuid()) @db.Uuid
+  parentId  String? @map("parent_id") @db.Uuid
+  name      String  @db.VarChar(100)
+  nameBn    String? @map("name_bn") @db.VarChar(100)
+  slug      String  @unique @db.VarChar(120)
+  imageUrl  String? @map("image_url") @db.VarChar(500)
+  sortOrder Int     @default(0) @map("sort_order")
+  isActive  Boolean @default(true) @map("is_active")
 
   parent   ProductCategory?  @relation("CategoryTree", fields: [parentId], references: [id])
   children ProductCategory[] @relation("CategoryTree")
@@ -1341,22 +1306,22 @@ model ProductVariant {
 }
 
 model Address {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @map("user_id") @db.Uuid
-  label      String?  @db.VarChar(50)
-  recipient  String   @db.VarChar(100)
-  phone      String   @db.VarChar(20)
-  line1      String   @db.VarChar(300)
-  area       String?  @db.VarChar(100)
-  city       String   @db.VarChar(100)
-  district   String?  @db.VarChar(100)
-  postcode   String?  @db.VarChar(10)
-  latitude   Float?
-  longitude  Float?
-  isDefault  Boolean  @default(false) @map("is_default")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(3)
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  label     String?   @db.VarChar(50)
+  recipient String    @db.VarChar(100)
+  phone     String    @db.VarChar(20)
+  line1     String    @db.VarChar(300)
+  area      String?   @db.VarChar(100)
+  city      String    @db.VarChar(100)
+  district  String?   @db.VarChar(100)
+  postcode  String?   @db.VarChar(10)
+  latitude  Float?
+  longitude Float?
+  isDefault Boolean   @default(false) @map("is_default")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1365,9 +1330,9 @@ model Address {
 }
 
 model Cart {
-  id        String     @id @default(uuid()) @db.Uuid
-  userId    String     @unique @map("user_id") @db.Uuid
-  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   items CartItem[]
@@ -1390,16 +1355,16 @@ model CartItem {
 
 /// One customer checkout; split into one order per seller, paid with one payment.
 model CheckoutGroup {
-  id             String   @id @default(uuid()) @db.Uuid
-  userId         String   @map("user_id") @db.Uuid
-  totalMinor     Int      @map("total_minor")
-  currency       String   @default("BDT") @db.Char(3)
-  paymentMethod  String   @map("payment_method") @db.VarChar(20)
-  paymentId      String?  @unique @map("payment_id") @db.Uuid
-  couponCode     String?  @map("coupon_code") @db.VarChar(50)
-  idempotencyKey String?  @unique @map("idempotency_key") @db.VarChar(100)
+  id                   String    @id @default(uuid()) @db.Uuid
+  userId               String    @map("user_id") @db.Uuid
+  totalMinor           Int       @map("total_minor")
+  currency             String    @default("BDT") @db.Char(3)
+  paymentMethod        String    @map("payment_method") @db.VarChar(20)
+  paymentId            String?   @unique @map("payment_id") @db.Uuid
+  couponCode           String?   @map("coupon_code") @db.VarChar(50)
+  idempotencyKey       String?   @unique @map("idempotency_key") @db.VarChar(100)
   reservationExpiresAt DateTime? @map("reservation_expires_at") @db.Timestamptz(3)
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   orders Order[]
 
@@ -1454,16 +1419,16 @@ model Order {
 }
 
 model OrderItem {
-  id             String @id @default(uuid()) @db.Uuid
-  orderId        String @map("order_id") @db.Uuid
-  productId      String @map("product_id") @db.Uuid
-  variantId      String @map("variant_id") @db.Uuid
-  productName    String @map("product_name") @db.VarChar(200)
-  variantName    String @map("variant_name") @db.VarChar(100)
+  id             String  @id @default(uuid()) @db.Uuid
+  orderId        String  @map("order_id") @db.Uuid
+  productId      String  @map("product_id") @db.Uuid
+  variantId      String  @map("variant_id") @db.Uuid
+  productName    String  @map("product_name") @db.VarChar(200)
+  variantName    String  @map("variant_name") @db.VarChar(100)
   imageUrl       String? @map("image_url") @db.VarChar(500)
-  unitPriceMinor Int    @map("unit_price_minor")
+  unitPriceMinor Int     @map("unit_price_minor")
   quantity       Int
-  lineTotalMinor Int    @map("line_total_minor")
+  lineTotalMinor Int     @map("line_total_minor")
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -1543,25 +1508,25 @@ enum PaymentStatus {
 }
 
 model Payment {
-  id              String          @id @default(uuid()) @db.Uuid
-  userId          String          @map("user_id") @db.Uuid
-  purpose         PaymentPurpose
+  id             String          @id @default(uuid()) @db.Uuid
+  userId         String          @map("user_id") @db.Uuid
+  purpose        PaymentPurpose
   /// Booking id, checkout group id or subscription invoice id.
-  referenceId     String          @map("reference_id") @db.Uuid
-  provider        PaymentProvider
-  status          PaymentStatus   @default(PENDING)
-  amountMinor     Int             @map("amount_minor")
-  refundedMinor   Int             @default(0) @map("refunded_minor")
-  currency        String          @default("BDT") @db.Char(3)
+  referenceId    String          @map("reference_id") @db.Uuid
+  provider       PaymentProvider
+  status         PaymentStatus   @default(PENDING)
+  amountMinor    Int             @map("amount_minor")
+  refundedMinor  Int             @default(0) @map("refunded_minor")
+  currency       String          @default("BDT") @db.Char(3)
   /// Provider's payment / transaction id.
-  providerRef     String?         @map("provider_ref") @db.VarChar(150)
-  providerTrxId   String?         @map("provider_trx_id") @db.VarChar(150)
-  checkoutUrl     String?         @map("checkout_url") @db.VarChar(1000)
-  idempotencyKey  String          @unique @map("idempotency_key") @db.VarChar(150)
-  failureReason   String?         @map("failure_reason") @db.VarChar(500)
-  succeededAt     DateTime?       @map("succeeded_at") @db.Timestamptz(3)
-  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  providerRef    String?         @map("provider_ref") @db.VarChar(150)
+  providerTrxId  String?         @map("provider_trx_id") @db.VarChar(150)
+  checkoutUrl    String?         @map("checkout_url") @db.VarChar(1000)
+  idempotencyKey String          @unique @map("idempotency_key") @db.VarChar(150)
+  failureReason  String?         @map("failure_reason") @db.VarChar(500)
+  succeededAt    DateTime?       @map("succeeded_at") @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   refunds Refund[]
   events  PaymentEvent[]
@@ -1574,13 +1539,13 @@ model Payment {
 
 /// Every provider callback, verified or not (raw audit trail; dedupes retries).
 model PaymentEvent {
-  id         String   @id @default(uuid()) @db.Uuid
-  paymentId  String?  @map("payment_id") @db.Uuid
-  provider   PaymentProvider
-  eventKey   String   @unique @map("event_key") @db.VarChar(200)
-  verified   Boolean
-  payload    Json
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id        String          @id @default(uuid()) @db.Uuid
+  paymentId String?         @map("payment_id") @db.Uuid
+  provider  PaymentProvider
+  eventKey  String          @unique @map("event_key") @db.VarChar(200)
+  verified  Boolean
+  payload   Json
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
 
   payment Payment? @relation(fields: [paymentId], references: [id])
 
@@ -1595,15 +1560,15 @@ enum RefundStatus {
 }
 
 model Refund {
-  id            String       @id @default(uuid()) @db.Uuid
-  paymentId     String       @map("payment_id") @db.Uuid
-  amountMinor   Int          @map("amount_minor")
-  reason        String?      @db.VarChar(500)
-  status        RefundStatus @default(PENDING)
-  providerRef   String?      @map("provider_ref") @db.VarChar(150)
-  requestedByUserId String?  @map("requested_by_user_id") @db.Uuid
-  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                String       @id @default(uuid()) @db.Uuid
+  paymentId         String       @map("payment_id") @db.Uuid
+  amountMinor       Int          @map("amount_minor")
+  reason            String?      @db.VarChar(500)
+  status            RefundStatus @default(PENDING)
+  providerRef       String?      @map("provider_ref") @db.VarChar(150)
+  requestedByUserId String?      @map("requested_by_user_id") @db.Uuid
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   payment Payment @relation(fields: [paymentId], references: [id])
 
@@ -1634,14 +1599,14 @@ model LedgerAccount {
 }
 
 model LedgerTransaction {
-  id            String   @id @default(uuid()) @db.Uuid
-  kind          String   @db.VarChar(50)
-  referenceType String   @map("reference_type") @db.VarChar(50)
-  referenceId   String   @map("reference_id") @db.VarChar(64)
+  id             String   @id @default(uuid()) @db.Uuid
+  kind           String   @db.VarChar(50)
+  referenceType  String   @map("reference_type") @db.VarChar(50)
+  referenceId    String   @map("reference_id") @db.VarChar(64)
   /// Makes posting idempotent (one capture per payment, one refund per refund id …).
-  idempotencyKey String  @unique @map("idempotency_key") @db.VarChar(150)
-  memo          String?  @db.VarChar(500)
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  idempotencyKey String   @unique @map("idempotency_key") @db.VarChar(150)
+  memo           String?  @db.VarChar(500)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   entries LedgerEntry[]
 
@@ -1677,20 +1642,20 @@ enum PayoutStatus {
 }
 
 model Payout {
-  id           String       @id @default(uuid()) @db.Uuid
-  payeeType    PayeeType    @map("payee_type")
-  payeeId      String       @map("payee_id") @db.Uuid
-  amountMinor  Int          @map("amount_minor")
-  currency     String       @default("BDT") @db.Char(3)
-  periodStart  DateTime     @map("period_start") @db.Timestamptz(3)
-  periodEnd    DateTime     @map("period_end") @db.Timestamptz(3)
-  status       PayoutStatus @default(PENDING)
-  method       String?      @db.VarChar(20)
-  reference    String?      @db.VarChar(150)
-  note         String?      @db.VarChar(500)
-  paidAt       DateTime?    @map("paid_at") @db.Timestamptz(3)
-  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id          String       @id @default(uuid()) @db.Uuid
+  payeeType   PayeeType    @map("payee_type")
+  payeeId     String       @map("payee_id") @db.Uuid
+  amountMinor Int          @map("amount_minor")
+  currency    String       @default("BDT") @db.Char(3)
+  periodStart DateTime     @map("period_start") @db.Timestamptz(3)
+  periodEnd   DateTime     @map("period_end") @db.Timestamptz(3)
+  status      PayoutStatus @default(PENDING)
+  method      String?      @db.VarChar(20)
+  reference   String?      @db.VarChar(150)
+  note        String?      @db.VarChar(500)
+  paidAt      DateTime?    @map("paid_at") @db.Timestamptz(3)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([payeeType, payeeId, periodEnd])
   @@index([status])
@@ -1804,15 +1769,15 @@ enum ContentStatus {
 
 /// Website and app content blocks addressed by key (e.g. "home.hero", "onboarding.learn-more").
 model ContentBlock {
-  id        String        @id @default(uuid()) @db.Uuid
-  key       String        @db.VarChar(100)
-  language  Language      @default(EN)
-  title     String?       @db.VarChar(200)
-  body      Json
-  status    ContentStatus @default(PUBLISHED)
-  updatedByUserId String? @map("updated_by_user_id") @db.Uuid
-  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id              String        @id @default(uuid()) @db.Uuid
+  key             String        @db.VarChar(100)
+  language        Language      @default(EN)
+  title           String?       @db.VarChar(200)
+  body            Json
+  status          ContentStatus @default(PUBLISHED)
+  updatedByUserId String?       @map("updated_by_user_id") @db.Uuid
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([key, language])
   @@map("content_blocks")
@@ -1975,15 +1940,15 @@ model SupportMessage {
 // ─── App config, analytics ───────────────────────────────────────────────────
 
 model FeatureFlag {
-  id          String    @id @default(uuid()) @db.Uuid
-  key         String    @unique @db.VarChar(100)
-  description String?   @db.VarChar(300)
-  enabled     Boolean   @default(false)
+  id             String      @id @default(uuid()) @db.Uuid
+  key            String      @unique @db.VarChar(100)
+  description    String?     @db.VarChar(300)
+  enabled        Boolean     @default(false)
   /// Optional targeting: apps (["CONSUMER"]), percentage rollout (0-100), user ids.
-  apps        ClientApp[]
-  rolloutPercent Int    @default(100) @map("rollout_percent")
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  apps           ClientApp[]
+  rolloutPercent Int         @default(100) @map("rollout_percent")
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@map("feature_flags")
 }
@@ -2003,10 +1968,10 @@ model AppVersionPolicy {
 
 /// Free-form system settings (maintenance mode, commission rates, delivery fees …).
 model SystemSetting {
-  key       String   @id @db.VarChar(100)
-  value     Json
-  updatedByUserId String? @map("updated_by_user_id") @db.Uuid
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  key             String   @id @db.VarChar(100)
+  value           Json
+  updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("system_settings")
 }
@@ -2034,16 +1999,16 @@ model SenseMessage {
 }
 
 model AnalyticsEvent {
-  id          String     @id @default(uuid()) @db.Uuid
-  name        String     @db.VarChar(100)
-  userId      String?    @map("user_id") @db.Uuid
-  anonymousId String?    @map("anonymous_id") @db.VarChar(100)
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String    @db.VarChar(100)
+  userId      String?   @map("user_id") @db.Uuid
+  anonymousId String?   @map("anonymous_id") @db.VarChar(100)
   app         ClientApp
-  platform    String?    @db.VarChar(20)
-  appVersion  String?    @map("app_version") @db.VarChar(20)
+  platform    String?   @db.VarChar(20)
+  appVersion  String?   @map("app_version") @db.VarChar(20)
   properties  Json?
-  occurredAt  DateTime   @map("occurred_at") @db.Timestamptz(3)
-  receivedAt  DateTime   @default(now()) @map("received_at") @db.Timestamptz(3)
+  occurredAt  DateTime  @map("occurred_at") @db.Timestamptz(3)
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
 
   @@index([name, occurredAt])
   @@index([userId, occurredAt])

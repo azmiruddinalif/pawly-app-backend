@@ -52,12 +52,10 @@ services:
         value: info
       - key: UPLOAD_DIR
         value: /app/uploads
-      # Default Super admin and admin panel links; set the values in the dashboard.
-      - key: SUPER_ADMIN_EMAIL
+      # The admin account; set the values in the dashboard.
+      - key: ADMIN_EMAIL
         sync: false
-      - key: SUPER_ADMIN_PASSWORD
-        sync: false
-      - key: ADMIN_PANEL_URL
+      - key: ADMIN_PASSWORD
         sync: false
 
   - type: keyvalue

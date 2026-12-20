@@ -34,17 +34,9 @@ export class OtpService {
     this.maxAttempts = config.get('OTP_MAX_ATTEMPTS', { infer: true });
   }
 
-  /**
-   * `ttlSeconds` lengthens the code's life (the set-password email for invited staff uses 72 h);
-   * `skipCooldown` is for codes the server sends on its own, not on a user's request.
-   */
-  async issue(
-    purpose: OtpPurpose,
-    email: string,
-    options: { ttlSeconds?: number; skipCooldown?: boolean } = {},
-  ): Promise<IssuedOtp> {
-    const ttl = options.ttlSeconds ?? this.ttl;
-    if (this.cooldown > 0 && !options.skipCooldown) {
+  async issue(purpose: OtpPurpose, email: string): Promise<IssuedOtp> {
+    const ttl = this.ttl;
+    if (this.cooldown > 0) {
       const acquired = await this.redis.set(
         this.cooldownKey(purpose, email),
         '1',

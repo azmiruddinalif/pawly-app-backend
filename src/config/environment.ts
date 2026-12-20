@@ -178,30 +178,25 @@ export class EnvironmentVariables {
   // ─── Admin panel ───────────────────────────────────────────────────────────
 
   /**
-   * The default Super admin, created (or repaired) at startup. It cannot be demoted, suspended or
-   * have its 2FA reset by anyone else. Its password is only used when the account is created.
+   * The admin account (full access to the admin panel), created or repaired at startup. Its
+   * password is only used when the account is created.
    */
   @IsOptional()
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim().toLowerCase() || undefined : value,
   )
-  @IsEmail({}, { message: 'SUPER_ADMIN_EMAIL must be an email address' })
-  SUPER_ADMIN_EMAIL?: string;
+  @IsEmail({}, { message: 'ADMIN_EMAIL must be an email address' })
+  ADMIN_EMAIL?: string;
 
   /** Same rules as sign-up: 8-128 characters with a letter and a number. */
   @IsOptional()
   @Transform(({ value }: { value: unknown }) => (value === '' ? undefined : value))
   @IsString()
-  @Length(8, 128, { message: 'SUPER_ADMIN_PASSWORD must be 8-128 characters' })
+  @Length(8, 128, { message: 'ADMIN_PASSWORD must be 8-128 characters' })
   @Matches(/(?=.*[A-Za-z])(?=.*\d)/, {
-    message: 'SUPER_ADMIN_PASSWORD must contain at least one letter and one number',
+    message: 'ADMIN_PASSWORD must contain at least one letter and one number',
   })
-  SUPER_ADMIN_PASSWORD?: string;
-
-  /** Base URL of the admin panel, for links in access-request and invitation emails. */
-  @IsString()
-  @Matches(/^https?:\/\/[^\s]+$/, { message: 'ADMIN_PANEL_URL must be an http(s) URL' })
-  ADMIN_PANEL_URL: string = 'http://localhost:5173';
+  ADMIN_PASSWORD?: string;
 
   // ─── Mail ──────────────────────────────────────────────────────────────────
 

@@ -44,7 +44,6 @@ import {
   OverviewDto,
   RecomputeDto,
   SuspendUserDto,
-  UpdatePermissionsDto,
   UpdateRolesDto,
   AdminUserListDto,
 } from './dto/admin.dto';
@@ -385,57 +384,20 @@ export class PlatformAdminController {
   @RequirePermissions('users:write')
   @ResponseMessage('Roles updated')
   @ApiOperation({
-    summary: 'Set roles (staff roles: super admin only; signs the user out everywhere)',
+    summary: 'Set roles (staff roles: admin only; signs the user out everywhere)',
   })
   @ApiEnvelopedResponse(AdminUserDetailDto, {
     status: HttpStatus.OK,
     description: 'User',
     message: 'Roles updated',
   })
-  @ApiErrorResponse(
-    HttpStatus.FORBIDDEN,
-    "SUPER_ADMIN_ONLY (staff roles) or PROTECTED_SUPER_ADMIN (removing the default Super admin's role)",
-  )
-  @ApiErrorResponse(
-    HttpStatus.CONFLICT,
-    'SUPER_ADMIN_LIMIT: Pawly allows at most 3 Super admins. Remove one first.',
-  )
+  @ApiErrorResponse(HttpStatus.FORBIDDEN, 'ADMIN_ONLY (staff roles)')
   setRoles(
     @CurrentUser() actor: AuthUser,
     @Param('userId', UUID) id: string,
     @Body() dto: UpdateRolesDto,
   ): Promise<AdminUserDetailDto> {
     return this.users.setRoles(actor, id, dto.roles);
-  }
-
-  @Put('users/:userId/permissions')
-  @RequirePermissions('users:write')
-  @ResponseMessage('Permissions updated')
-  @ApiOperation({
-    summary: 'Tick what a staff member may do (super admin only; signs the user out everywhere)',
-    description:
-      'Replaces the role defaults for this person. Sending exactly the role defaults clears the custom ticks (permissions becomes null). Changing their roles also clears them.',
-  })
-  @ApiEnvelopedResponse(AdminUserDetailDto, {
-    status: HttpStatus.OK,
-    description: 'User with the new permissions',
-    message: 'Permissions updated',
-  })
-  @ApiErrorResponse(
-    HttpStatus.BAD_REQUEST,
-    'VALIDATION_ERROR (unknown or no permissions), SUPER_ADMIN_HAS_ALL (the target is a Super admin) or NOT_STAFF (the target has no staff role)',
-  )
-  @ApiErrorResponse(
-    HttpStatus.FORBIDDEN,
-    'SUPER_ADMIN_ONLY, PROTECTED_SUPER_ADMIN (the default Super admin) or TWO_FACTOR_REQUIRED',
-  )
-  @ApiErrorResponse(HttpStatus.NOT_FOUND, 'USER_NOT_FOUND')
-  setPermissions(
-    @CurrentUser() actor: AuthUser,
-    @Param('userId', UUID) id: string,
-    @Body() dto: UpdatePermissionsDto,
-  ): Promise<AdminUserDetailDto> {
-    return this.users.setPermissions(actor, id, dto.permissions);
   }
 
   @Post('users/:userId/suspend')
@@ -448,10 +410,7 @@ export class PlatformAdminController {
     message: 'User suspended',
   })
   @ApiOperation({ summary: 'Suspend a user' })
-  @ApiErrorResponse(
-    HttpStatus.FORBIDDEN,
-    'SUPER_ADMIN_ONLY (suspending a Super admin) or PROTECTED_SUPER_ADMIN (the default Super admin)',
-  )
+  @ApiErrorResponse(HttpStatus.FORBIDDEN, 'ADMIN_ONLY (suspending the admin)')
   suspend(
     @CurrentUser() actor: AuthUser,
     @Param('userId', UUID) id: string,
@@ -494,7 +453,7 @@ export class PlatformAdminController {
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Two-step verification reset')
   @ApiOperation({
-    summary: 'Reset two-step verification (super admin only; signs the user out everywhere)',
+    summary: 'Reset two-step verification (admin only; signs the user out everywhere)',
     description:
       'For a lost phone: the person sets up an authenticator app again at their next sign-in.',
   })
@@ -503,10 +462,7 @@ export class PlatformAdminController {
     description: 'Reset',
     message: 'Two-step verification reset',
   })
-  @ApiErrorResponse(
-    HttpStatus.FORBIDDEN,
-    'SUPER_ADMIN_ONLY or PROTECTED_SUPER_ADMIN (only the default Super admin can reset their own)',
-  )
+  @ApiErrorResponse(HttpStatus.FORBIDDEN, 'ADMIN_ONLY')
   async resetTwoFactor(
     @CurrentUser() actor: AuthUser,
     @Param('userId', UUID) id: string,

@@ -26,7 +26,7 @@ Re-run the checklist at the end of this document before each major release.
 - Authenticator apps (TOTP, RFC 6238, 6 digits, 30 s, ±1 step); a code is refused once its time step
   was used. Secrets are encrypted with `DATA_ENCRYPTION_KEY`; backup codes (10, one use each) are
   stored as SHA-256 hashes only. SMS codes are not offered for staff.
-- Five wrong codes lock verification for 30 minutes. A super admin can reset someone's 2FA (lost
+- Five wrong codes lock verification for 30 minutes. The admin can reset someone's 2FA (lost
   phone), which also ends their sessions. Setup, success, failure, lock and reset are audit-logged.
 - Flow: `POST /auth/login` → `GET /auth/2fa` → first time `POST /auth/2fa/setup` and
   `/enable`, afterwards `POST /auth/2fa/verify` (code or backup code). Both return a new access

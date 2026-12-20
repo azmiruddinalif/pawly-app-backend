@@ -15,32 +15,14 @@ describe('renderEmail', () => {
     expect(email.html).toContain('#FBE7BC');
   });
 
-  it('escapes values and drops a button whose link is not http(s)', () => {
-    const email = renderEmail('adminAccessRequest', Language.EN, {
-      fullName: '<script>x</script>',
-      email: 'a@b.test',
-      role: 'Support',
-      time: 'now',
-      reason: 'help',
-      link: 'javascript:alert(1)',
+  it('escapes values', () => {
+    const email = renderEmail('adminSignInCode', Language.EN, {
+      code: '<script>x</script>',
+      minutes: 10,
     });
 
     expect(email.html).not.toContain('<script>');
     expect(email.html).toContain('&#60;script&#62;');
-    expect(email.html).not.toContain('javascript:');
-    expect(email.html).not.toContain('Review request');
-  });
-
-  it('draws a button for an http(s) link', () => {
-    const email = renderEmail('adminAccessApproved', Language.EN, {
-      fullName: 'Rafi',
-      role: 'Support',
-      nextStep: 'Sign in with your existing Pawly account.',
-      link: 'https://admin.pawly.test/sign-in',
-    });
-
-    expect(email.html).toContain('href="https://admin.pawly.test/sign-in"');
-    expect(email.html).toContain('Sign in to Pawly Admin');
   });
 
   it('falls back to paragraphs for templates without a layout', () => {

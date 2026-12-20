@@ -128,23 +128,6 @@ const TEMPLATES: Record<string, Record<Language, Template>> = {
     EN: { subject: '{{title}}', body: '{{body}}' },
     BN: { subject: '{{title}}', body: '{{body}}' },
   },
-  adminAccessRequest: englishOnly({
-    subject: 'Pawly Admin: access request from {{fullName}}',
-    body: '{{fullName}} asked for access to the Pawly admin panel.\n\nName: {{fullName}}\nEmail: {{email}}\nRequested role: {{role}}\nTime: {{time}}\n\nReason:\n{{reason}}\n\nReview it here: {{link}}',
-    html: {
-      preheader: '{{fullName}} asked for the {{role}} role.',
-      heading: 'New access request',
-      intro: '{{fullName}} asked for access to the Pawly admin panel.',
-      details: [
-        ['Name', '{{fullName}}'],
-        ['Email', '{{email}}'],
-        ['Requested role', '{{role}}'],
-        ['Time', '{{time}}'],
-        ['Reason', '{{reason}}'],
-      ],
-      button: { label: 'Review request', href: '{{link}}' },
-    },
-  }),
   adminSignInCode: englishOnly({
     subject: 'Your Pawly Admin sign-in code',
     body: 'Your Pawly Admin sign-in code is {{code}}.\n\nIt expires in {{minutes}} minutes and works once. If you did not just try to sign in, change your password now: someone else knows it. Never share this code; Pawly will never ask you for it.',
@@ -155,45 +138,6 @@ const TEMPLATES: Record<string, Record<Language, Template>> = {
       code: '{{code}}',
       codeCaption: 'Expires in {{minutes}} minutes · works once',
       note: 'Did not just try to sign in? Someone knows your password: change it now. Never share this code. Pawly will never ask you for it.',
-    },
-  }),
-  adminAccessApproved: englishOnly({
-    subject: 'Your Pawly Admin access was approved',
-    body: 'Hi {{fullName}},\n\nYour request for access to the Pawly admin panel was approved. Your role: {{role}}.\n\n{{nextStep}}\n\nSign in here: {{link}}\n\nEach time you sign in, we email you a 6-digit code to finish signing in.',
-    html: {
-      preheader: 'Your role: {{role}}.',
-      heading: 'Your access was approved',
-      intro: 'Hi {{fullName}}, your request for access to the Pawly admin panel was approved.',
-      details: [['Role', '{{role}}']],
-      paragraphs: ['{{nextStep}}'],
-      button: { label: 'Sign in to Pawly Admin', href: '{{link}}' },
-      note: 'Each time you sign in, we email you a 6-digit code to finish signing in.',
-    },
-  }),
-  adminSetPassword: englishOnly({
-    subject: 'Set your Pawly Admin password',
-    body: 'Hi {{fullName}},\n\nA Pawly admin account was created for {{email}}. Set your password with this link:\n\n{{link}}\n\nOr enter the code {{code}} on the password reset page. The link and code expire in {{hours}} hours. If you did not expect this, you can ignore this email.',
-    html: {
-      preheader: 'The link expires in {{hours}} hours.',
-      heading: 'Set your password',
-      intro:
-        'Hi {{fullName}}, a Pawly admin account was created for {{email}}. Set a password to start using it.',
-      button: { label: 'Set password', href: '{{link}}' },
-      codeLabel: 'Or enter this code on the password reset page',
-      code: '{{code}}',
-      codeCaption: 'The link and code expire in {{hours}} hours',
-      note: 'Did not expect this? You can ignore this email.',
-    },
-  }),
-  adminAccessRejected: englishOnly({
-    subject: 'Your Pawly Admin access request',
-    body: 'Hi {{fullName}},\n\nThank you for your interest in the Pawly admin panel. We are not able to approve your access request at this time.\n\n{{reason}}\n\nIf you think this is a mistake, please reply to the person who asked you to request access.',
-    html: {
-      heading: 'About your access request',
-      intro:
-        'Hi {{fullName}}, thank you for your interest in the Pawly admin panel. We are not able to approve your access request at this time.',
-      paragraphs: ['{{reason}}'],
-      note: 'If you think this is a mistake, please reply to the person who asked you to request access.',
     },
   }),
   householdInvite: {
