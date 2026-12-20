@@ -39,7 +39,5 @@ export class UserProfileDto {
   missingProfileFields!: string[];
   /** Set while an account deletion request is pending (cancelled by signing in again) */
   deletionRequestedAt!: Date | null;
-  /** Staff only: admin permissions a Super admin ticked; null = the role defaults @example null */
-  permissions!: string[] | null;
   createdAt!: Date;
 }

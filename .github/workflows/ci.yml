@@ -153,9 +153,19 @@ jobs:
       - name: Swagger is complete (summary and 2xx response on every operation)
         run: node scripts/check-openapi.mjs openapi-head.json
       - name: oasdiff (fails on breaking changes)
+        # An intentional breaking change is declared with a Conventional Commits "!" in the
+        # PR title (e.g. "refactor(admin)!: ..."). The squash commit on main then carries it.
+        # The breaking changes are still listed in the log; they just don't fail the job.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           docker run --rm -v "$PWD:/specs" tufin/oasdiff:latest changelog /specs/openapi-base.json /specs/openapi-head.json || true
-          docker run --rm -v "$PWD:/specs" tufin/oasdiff:latest breaking /specs/openapi-base.json /specs/openapi-head.json --fail-on ERR
+          if [[ "$PR_TITLE" =~ ^[a-z]+(\([^\)]*\))?!: ]]; then
+            echo "PR title declares a breaking change; reporting without failing."
+            docker run --rm -v "$PWD:/specs" tufin/oasdiff:latest breaking /specs/openapi-base.json /specs/openapi-head.json
+          else
+            docker run --rm -v "$PWD:/specs" tufin/oasdiff:latest breaking /specs/openapi-base.json /specs/openapi-head.json --fail-on ERR
+          fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:

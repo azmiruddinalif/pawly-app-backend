@@ -1,14 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { HttpStatus } from '@nestjs/common';
-import { type User } from '@prisma/client';
+import { Language, type User } from '@prisma/client';
 import { AuditService } from '../../../common/audit/audit.service';
 import { type AuthUser } from '../../../common/auth/auth-user';
 import { isAdmin } from '../../../common/auth/permissions';
-import { SuperAdminPolicy } from '../../../common/auth/super-admin.policy';
 import { AppException } from '../../../common/exceptions/app.exception';
 import { badRequest, conflict, forbidden, notFound } from '../../../common/exceptions/errors';
 import { FieldCipher } from '../../../common/security/field-cipher';
 import { PrismaService } from '../../../database/prisma/prisma.service';
+import { MessagingService } from '../../../infrastructure/messaging/messaging.service';
+import { OtpService } from '../otp.service';
 import { TokenService } from '../token.service';
 import {
   generateBackupCodes,
@@ -19,6 +20,7 @@ import {
 } from './totp';
 import {
   type TwoFactorBackupCodesDto,
+  type TwoFactorEmailSentDto,
   type TwoFactorEnabledDto,
   type TwoFactorSetupDto,
   type TwoFactorStatusDto,
@@ -35,7 +37,10 @@ export const TWO_FACTOR_LOCK_MS = 30 * 60 * 1000;
  *
  * Setup: `setup` stores a pending secret → `enable` with the first code turns it on and returns
  * ten backup codes. Sign-in: password first, then `verify` with a code or a backup code. Five
- * wrong codes lock verification for 30 minutes; a super admin can reset someone's 2FA.
+ * wrong codes lock verification for 30 minutes; the admin can reset someone's 2FA.
+ *
+ * Or by email, with nothing to set up: `sendEmailCode` emails a 6-digit code (Redis, 10 minutes,
+ * single use) and `verify` takes it as `emailCode`. The admin panel uses this.
  */
 @Injectable()
 export class TwoFactorService {
@@ -44,7 +49,8 @@ export class TwoFactorService {
     private readonly tokens: TokenService,
     private readonly cipher: FieldCipher,
     private readonly audit: AuditService,
-    private readonly superAdmins: SuperAdminPolicy,
+    private readonly otp: OtpService,
+    private readonly messaging: MessagingService,
   ) {}
 
   async status(actor: AuthUser): Promise<TwoFactorStatusDto> {
@@ -55,6 +61,33 @@ export class TwoFactorService {
       verified: actor.mfa === true,
       backupCodesLeft: await this.backupCodesLeft(user.id),
       lockedUntil: this.lockedUntil(user),
+      emailCodeAvailable: !!user.email,
+    };
+  }
+
+  /** Emails a 6-digit sign-in code to the staff member's own address. */
+  async sendEmailCode(actor: AuthUser, ipAddress?: string): Promise<TwoFactorEmailSentDto> {
+    const user = await this.user(actor.userId);
+    if (!isAdmin(user.roles)) {
+      throw forbidden('TWO_FACTOR_STAFF_ONLY', 'Two-step verification is for Pawly staff accounts');
+    }
+    if (!user.email) {
+      throw badRequest('TWO_FACTOR_NO_EMAIL', 'This account has no email to send a code to');
+    }
+    this.assertNotLocked(user);
+    const issued = await this.otp.issue('admin-2fa', user.email);
+    await this.messaging.sendEmail(
+      user.email,
+      'adminSignInCode',
+      user.language ?? Language.EN,
+      { code: issued.code, minutes: Math.round(issued.expiresInSeconds / 60) },
+      'otp:admin-2fa',
+    );
+    await this.record(actor, 'auth.2fa.email_sent', ipAddress);
+    return {
+      email: user.email,
+      expiresInSeconds: issued.expiresInSeconds,
+      resendAvailableInSeconds: issued.resendAvailableInSeconds,
     };
   }
 
@@ -66,7 +99,7 @@ export class TwoFactorService {
     if (user.totpEnabledAt) {
       throw conflict(
         'TWO_FACTOR_ALREADY_ENABLED',
-        'Two-step verification is already on. Ask a super admin to reset it to set up a new phone.',
+        'Two-step verification is already on. Ask the admin to reset it to set up a new phone.',
       );
     }
     const secret = generateTotpSecret();
@@ -121,10 +154,12 @@ export class TwoFactorService {
 
   async verify(
     actor: AuthUser,
-    input: { code?: string; backupCode?: string },
+    input: { code?: string; backupCode?: string; emailCode?: string },
     ipAddress?: string,
   ): Promise<TwoFactorVerifiedDto> {
     const user = await this.user(actor.userId);
+    if (input.emailCode !== undefined)
+      return this.verifyEmailCode(actor, user, input.emailCode, ipAddress);
     const secret = this.cipher.decrypt(user.totpSecret);
     if (!user.totpEnabledAt || !secret) {
       throw badRequest('TWO_FACTOR_NOT_ENABLED', 'Set up two-step verification first');
@@ -164,6 +199,33 @@ export class TwoFactorService {
     return { ...token, backupCodesLeft: await this.backupCodesLeft(user.id) };
   }
 
+  private async verifyEmailCode(
+    actor: AuthUser,
+    user: User,
+    code: string,
+    ipAddress?: string,
+  ): Promise<TwoFactorVerifiedDto> {
+    if (!user.email) {
+      throw badRequest('TWO_FACTOR_NO_EMAIL', 'This account has no email to send a code to');
+    }
+    this.assertNotLocked(user);
+    try {
+      await this.otp.verify('admin-2fa', user.email, code);
+    } catch (error) {
+      // A wrong or expired code also counts towards the 30-minute lock.
+      await this.fail(actor, user, ipAddress);
+      if (user.twoFactorFailures === 0) throw this.wrongCode(user);
+      throw error;
+    }
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { twoFactorFailures: 0, twoFactorLockedUntil: null },
+    });
+    await this.record(actor, 'auth.2fa.verified', ipAddress, { method: 'email' });
+    const token = await this.tokens.markMfaVerified(actor.sessionId);
+    return { ...token, backupCodesLeft: await this.backupCodesLeft(user.id) };
+  }
+
   /** Replaces the backup codes. The session must have passed two-step verification. */
   async regenerateBackupCodes(
     actor: AuthUser,
@@ -188,19 +250,21 @@ export class TwoFactorService {
   }
 
   /**
-   * Super admin turns someone's two-step verification off (lost phone). They set it up again at
+   * The admin turns someone's two-step verification off (lost phone). They set it up again at
    * their next sign-in; every session ends now.
    */
   async reset(actor: AuthUser, userId: string): Promise<void> {
     if (!actor.roles.includes('SUPER_ADMIN')) {
-      throw forbidden('SUPER_ADMIN_ONLY', 'Only a super admin can reset two-step verification');
+      throw forbidden('ADMIN_ONLY', 'Only the admin can reset two-step verification');
     }
     if (userId === actor.userId) {
-      throw badRequest('CANNOT_RESET_OWN_TWO_FACTOR', 'Ask another super admin to reset yours');
+      throw badRequest(
+        'CANNOT_RESET_OWN_TWO_FACTOR',
+        'You cannot reset your own two-step verification',
+      );
     }
     const target = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!target) throw notFound('USER_NOT_FOUND', 'User not found');
-    this.superAdmins.assertNotProtected(actor, target);
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: userId },
@@ -261,7 +325,7 @@ export class TwoFactorService {
       throw new AppException(
         HttpStatus.TOO_MANY_REQUESTS,
         'TWO_FACTOR_LOCKED',
-        'Too many wrong codes. Try again in 30 minutes, or ask a super admin to unlock you.',
+        'Too many wrong codes. Try again in 30 minutes, or ask the admin to unlock you.',
         { lockedUntil: until.toISOString() },
       );
     }
@@ -288,7 +352,7 @@ export class TwoFactorService {
       return new AppException(
         HttpStatus.TOO_MANY_REQUESTS,
         'TWO_FACTOR_LOCKED',
-        'Too many wrong codes. Try again in 30 minutes, or ask a super admin to unlock you.',
+        'Too many wrong codes. Try again in 30 minutes, or ask the admin to unlock you.',
       );
     }
     const left = MAX_TWO_FACTOR_FAILURES - user.twoFactorFailures;

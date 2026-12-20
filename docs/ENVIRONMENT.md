@@ -60,19 +60,20 @@ if any value is invalid. Template: `.env.example`.
 
 | Variable | Default | Description |
 |---|---|---|
-| `SUPER_ADMIN_EMAIL` | none | The default Super admin. At every startup the account is created (with the password below) or repaired: it gets SUPER_ADMIN back and a suspension or deletion is lifted. Only that account can demote, suspend or reset itself. Unset: skipped with a warning |
-| `SUPER_ADMIN_PASSWORD` | none | First password of the default Super admin, only used to create it (8–128 characters with a letter and a number). Never overwritten, so a changed password survives deploys. Set it as a secret; never commit it |
-| `ADMIN_PANEL_URL` | `http://localhost:5173` | Admin panel base URL for links in staff emails (`/settings?tab=access-requests`, `/sign-in`, `/reset-password`) |
+| `ADMIN_EMAIL` | none | The admin account (role SUPER_ADMIN: every admin permission). At every startup the account is created (with the password below) or repaired: it gets the admin role back and a suspension or deletion is lifted. Unset: skipped with a warning |
+| `ADMIN_PASSWORD` | none | First password of the admin account, only used to create it (8–128 characters with a letter and a number). Never overwritten, so a changed password survives deploys. Set it as a secret; never commit it |
 
-Pawly allows at most 3 Super admins (suspended ones count). Access requests and approval emails need `MAIL_TRANSPORT=smtp` to reach anyone.
+The admin signs in with email and password, then a 6-digit code emailed to `ADMIN_EMAIL`; set `MAIL_TRANSPORT=smtp` or `brevo` so the code arrives.
 
 ## Mail
 
 | Variable | Default | Description |
 |---|---|---|
-| `MAIL_TRANSPORT` | `log` | `log` writes emails (including OTP codes) to the app log; `smtp` delivers them |
-| `MAIL_FROM` | `Pawly <no-reply@pawly.app>` | Sender |
+| `MAIL_TRANSPORT` | `log` | `log` writes emails (including OTP codes) to the app log; `smtp` delivers them over SMTP; `brevo` delivers them through Brevo's HTTP API (use this on Render's free plan, which blocks SMTP) |
+| `MAIL_FROM` | `Pawly <no-reply@pawly.app>` | Sender. With `brevo` it must be a sender verified in Brevo |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASSWORD` | — | SMTP settings; host required for `smtp` |
+| `BREVO_API_KEY` | — | Brevo API key; required for `brevo` |
+| `BREVO_API_URL` | `https://api.brevo.com/v3/smtp/email` | Brevo send endpoint |
 
 ## Product
 

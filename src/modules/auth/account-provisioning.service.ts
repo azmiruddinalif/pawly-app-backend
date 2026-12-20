@@ -54,7 +54,7 @@ export class AccountProvisioningService {
 
   /**
    * Same as `createAccount` (user, household and free trial) inside the caller's transaction, for
-   * staff accounts created under the Super admin lock.
+   * the admin account created at startup under its advisory lock.
    */
   async createInTransaction(tx: Prisma.TransactionClient, account: NewAccount): Promise<User> {
     const { emailVerified, phoneVerified, ...fields } = account;
@@ -77,7 +77,7 @@ export class AccountProvisioningService {
     return created;
   }
 
-  /** A free username built from the email's local part, e.g. "alifazmiruddin_48213". */
+  /** A free username built from the email's local part, e.g. "info.pawlycare_48213". */
   async usernameFromEmail(tx: Prisma.TransactionClient, email: string): Promise<string> {
     const base = usernameBase(email);
     for (let attempt = 0; attempt < 10; attempt += 1) {

@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { type UserRole } from '@prisma/client';
 import { AppException } from '../exceptions/app.exception';
 import { type AuthenticatedRequest } from './current-user.decorator';
-import { effectivePermissions, type Permission } from './permissions';
+import { type Permission, permissionsOf } from './permissions';
 import { PERMISSIONS_KEY, ROLES_KEY } from './roles.decorator';
 
 /**
@@ -37,7 +37,7 @@ export class RolesGuard implements CanActivate {
       throw forbidden(`This action requires one of these roles: ${roles.join(', ')}`);
     }
     if (permissions?.length) {
-      const granted = effectivePermissions(user.roles, user.permissions);
+      const granted = permissionsOf(user.roles);
       const missing = permissions.filter((permission) => !granted.has(permission));
       if (missing.length > 0) {
         throw forbidden(`Missing permission: ${missing.join(', ')}`);
@@ -46,7 +46,7 @@ export class RolesGuard implements CanActivate {
         throw new AppException(
           HttpStatus.FORBIDDEN,
           'TWO_FACTOR_REQUIRED',
-          'Enter the code from your authenticator app to use admin tools',
+          'Enter your sign-in code to use admin tools',
         );
       }
     }

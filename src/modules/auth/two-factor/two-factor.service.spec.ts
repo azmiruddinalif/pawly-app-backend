@@ -1,6 +1,5 @@
 import { UserRole } from '@prisma/client';
 import { type AuthUser } from '../../../common/auth/auth-user';
-import { SuperAdminPolicy } from '../../../common/auth/super-admin.policy';
 import { type FieldCipher } from '../../../common/security/field-cipher';
 import { mockPrisma, type PrismaMock } from '../../../testing';
 import { type TokenService } from '../token.service';
@@ -40,6 +39,8 @@ describe('TwoFactorService', () => {
   let prisma: PrismaMock;
   let tokens: { markMfaVerified: jest.Mock };
   let audit: { record: jest.Mock };
+  let otp: { issue: jest.Mock; verify: jest.Mock };
+  let messaging: { sendEmail: jest.Mock };
   let service: TwoFactorService;
 
   beforeEach(() => {
@@ -50,12 +51,20 @@ describe('TwoFactorService', () => {
         .mockResolvedValue({ accessToken: 'mfa-token', tokenType: 'Bearer', expiresIn: 900 }),
     };
     audit = { record: jest.fn() };
+    otp = {
+      issue: jest
+        .fn()
+        .mockResolvedValue({ code: '381920', expiresInSeconds: 600, resendAvailableInSeconds: 60 }),
+      verify: jest.fn().mockResolvedValue(undefined),
+    };
+    messaging = { sendEmail: jest.fn().mockResolvedValue(undefined) };
     service = new TwoFactorService(
       prisma as never,
       tokens as unknown as TokenService,
       cipher,
       audit as never,
-      new SuperAdminPolicy({ get: () => 'root@pawly.test' } as never),
+      otp as never,
+      messaging as never,
     );
     prisma.twoFactorBackupCode.count.mockResolvedValue(10);
     prisma.user.update.mockResolvedValue({});
@@ -70,7 +79,56 @@ describe('TwoFactorService', () => {
         verified: false,
         backupCodesLeft: 10,
         lockedUntil: null,
+        emailCodeAvailable: true,
       });
+    });
+  });
+
+  describe('sign-in code by email', () => {
+    it('emails a code to the staff member, with nothing set up', async () => {
+      prisma.user.findUnique.mockResolvedValue(user());
+      await expect(service.sendEmailCode(actor())).resolves.toEqual({
+        email: 'ops@pawly.test',
+        expiresInSeconds: 600,
+        resendAvailableInSeconds: 60,
+      });
+      expect(otp.issue).toHaveBeenCalledWith('admin-2fa', 'ops@pawly.test');
+      expect(messaging.sendEmail).toHaveBeenCalledWith(
+        'ops@pawly.test',
+        'adminSignInCode',
+        expect.anything(),
+        { code: '381920', minutes: 10 },
+        'otp:admin-2fa',
+      );
+    });
+
+    it('refuses accounts that are not staff', async () => {
+      prisma.user.findUnique.mockResolvedValue(user({ roles: [UserRole.PET_PARENT] }));
+      await expect(service.sendEmailCode(actor())).rejects.toMatchObject({
+        errorCode: 'TWO_FACTOR_STAFF_ONLY',
+      });
+      expect(otp.issue).not.toHaveBeenCalled();
+    });
+
+    it('verifies the emailed code and marks the session', async () => {
+      prisma.user.findUnique.mockResolvedValue(user());
+      await expect(service.verify(actor(), { emailCode: '381920' })).resolves.toMatchObject({
+        accessToken: 'mfa-token',
+      });
+      expect(otp.verify).toHaveBeenCalledWith('admin-2fa', 'ops@pawly.test', '381920');
+      expect(tokens.markMfaVerified).toHaveBeenCalledWith('session-1');
+    });
+
+    it('counts a wrong emailed code towards the lock', async () => {
+      prisma.user.findUnique.mockResolvedValue(user());
+      otp.verify.mockRejectedValue(new Error('The code is incorrect'));
+      await expect(service.verify(actor(), { emailCode: '000000' })).rejects.toThrow(
+        'The code is incorrect',
+      );
+      expect(prisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ twoFactorFailures: 1 }) }),
+      );
+      expect(tokens.markMfaVerified).not.toHaveBeenCalled();
     });
   });
 
@@ -218,17 +276,17 @@ describe('TwoFactorService', () => {
   });
 
   describe('reset', () => {
-    it('is super admin only, never for yourself, and signs the person out', async () => {
+    it('is admin only, never for yourself, and signs the person out', async () => {
       await expect(service.reset(actor(), 'other')).rejects.toMatchObject({
-        errorCode: 'SUPER_ADMIN_ONLY',
+        errorCode: 'ADMIN_ONLY',
       });
-      const superAdmin = actor({ roles: [UserRole.SUPER_ADMIN] });
-      await expect(service.reset(superAdmin, 'admin-1')).rejects.toMatchObject({
+      const admin = actor({ roles: [UserRole.SUPER_ADMIN] });
+      await expect(service.reset(admin, 'admin-1')).rejects.toMatchObject({
         errorCode: 'CANNOT_RESET_OWN_TWO_FACTOR',
       });
 
       prisma.user.findUnique.mockResolvedValue(user({ id: 'other' }));
-      await service.reset(superAdmin, 'other');
+      await service.reset(admin, 'other');
       expect(prisma.session.updateMany).toHaveBeenCalledWith({
         where: { userId: 'other', revokedAt: null },
         data: { revokedAt: expect.any(Date) },
@@ -239,15 +297,6 @@ describe('TwoFactorService', () => {
       expect(audit.record).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'user.2fa.reset', entityId: 'other' }),
       );
-    });
-
-    it('refuses to reset the default super admin for anyone else', async () => {
-      const superAdmin = actor({ roles: [UserRole.SUPER_ADMIN] });
-      prisma.user.findUnique.mockResolvedValue(user({ id: 'root', email: 'root@pawly.test' }));
-      await expect(service.reset(superAdmin, 'root')).rejects.toMatchObject({
-        errorCode: 'PROTECTED_SUPER_ADMIN',
-      });
-      expect(prisma.twoFactorBackupCode.deleteMany).not.toHaveBeenCalled();
     });
   });
 

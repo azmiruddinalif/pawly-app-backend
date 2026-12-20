@@ -1,8 +1,7 @@
 import { UserRole } from '@prisma/client';
-import { SuperAdminPolicy } from '../../common/auth/super-admin.policy';
 import { verifyPassword } from '../../common/security/password-hasher';
 import { mockPrisma, type PrismaMock } from '../../testing';
-import { SuperAdminBootstrapService } from './super-admin-bootstrap.service';
+import { AdminBootstrapService } from './admin-bootstrap.service';
 
 const EMAIL = 'root@pawly.test';
 // Test-only value, never a real password.
@@ -11,16 +10,15 @@ const PASSWORD = 'bootstrap-test-1';
 const config = (values: Record<string, string | undefined>) =>
   ({ get: (key: string) => values[key] }) as never;
 
-describe('SuperAdminBootstrapService', () => {
+describe('AdminBootstrapService', () => {
   let prisma: PrismaMock;
   let provisioning: { createInTransaction: jest.Mock; usernameFromEmail: jest.Mock };
   let audit: { record: jest.Mock };
 
   const build = (values: Record<string, string | undefined>) =>
-    new SuperAdminBootstrapService(
+    new AdminBootstrapService(
       prisma as never,
       provisioning as never,
-      new SuperAdminPolicy(config(values)),
       audit as never,
       config(values),
     );
@@ -32,27 +30,25 @@ describe('SuperAdminBootstrapService', () => {
       usernameFromEmail: jest.fn().mockResolvedValue('root_12345'),
     };
     audit = { record: jest.fn() };
-    prisma.user.count.mockResolvedValue(0);
   });
 
-  it('skips with a warning when SUPER_ADMIN_EMAIL is missing', async () => {
-    await expect(build({}).ensureDefaultSuperAdmin()).resolves.toBe('skipped');
+  it('skips with a warning when ADMIN_EMAIL is missing', async () => {
+    await expect(build({}).ensureAdmin()).resolves.toBe('skipped');
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('skips creating the account when SUPER_ADMIN_PASSWORD is missing', async () => {
+  it('skips creating the account when ADMIN_PASSWORD is missing', async () => {
     prisma.user.findUnique.mockResolvedValue(null);
-    await expect(build({ SUPER_ADMIN_EMAIL: EMAIL }).ensureDefaultSuperAdmin()).resolves.toBe(
-      'skipped',
-    );
+    await expect(build({ ADMIN_EMAIL: EMAIL }).ensureAdmin()).resolves.toBe('skipped');
     expect(provisioning.createInTransaction).not.toHaveBeenCalled();
   });
 
-  it('creates a verified Super admin under the advisory lock and audits it', async () => {
+  it('creates a verified admin under the advisory lock and audits it', async () => {
     prisma.user.findUnique.mockResolvedValue(null);
-    const service = build({ SUPER_ADMIN_EMAIL: EMAIL, SUPER_ADMIN_PASSWORD: PASSWORD });
-    await expect(service.ensureDefaultSuperAdmin()).resolves.toBe('created');
+    const service = build({ ADMIN_EMAIL: ` ${EMAIL.toUpperCase()} `, ADMIN_PASSWORD: PASSWORD });
+    await expect(service.ensureAdmin()).resolves.toBe('created');
     expect(prisma.$executeRaw).toHaveBeenCalled();
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { email: EMAIL } });
     const account = provisioning.createInTransaction.mock.calls[0][1] as { passwordHash: string };
     expect(account).toMatchObject({
       email: EMAIL,
@@ -61,7 +57,7 @@ describe('SuperAdminBootstrapService', () => {
     });
     await expect(verifyPassword(PASSWORD, account.passwordHash)).resolves.toBe(true);
     expect(audit.record).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'super_admin.bootstrap.create', entityId: 'root' }),
+      expect.objectContaining({ action: 'admin.bootstrap.create', entityId: 'root' }),
     );
     expect(JSON.stringify(audit.record.mock.calls)).not.toContain(PASSWORD);
   });
@@ -74,9 +70,9 @@ describe('SuperAdminBootstrapService', () => {
       isSuspended: false,
       deletedAt: null,
     });
-    const service = build({ SUPER_ADMIN_EMAIL: EMAIL, SUPER_ADMIN_PASSWORD: PASSWORD });
-    await expect(service.ensureDefaultSuperAdmin()).resolves.toBe('unchanged');
-    await expect(service.ensureDefaultSuperAdmin()).resolves.toBe('unchanged');
+    const service = build({ ADMIN_EMAIL: EMAIL, ADMIN_PASSWORD: PASSWORD });
+    await expect(service.ensureAdmin()).resolves.toBe('unchanged');
+    await expect(service.ensureAdmin()).resolves.toBe('unchanged');
     expect(prisma.user.update).not.toHaveBeenCalled();
     expect(audit.record).not.toHaveBeenCalled();
   });
@@ -90,8 +86,8 @@ describe('SuperAdminBootstrapService', () => {
       deletedAt: null,
       passwordHash: 'changed-by-the-owner',
     });
-    const service = build({ SUPER_ADMIN_EMAIL: EMAIL, SUPER_ADMIN_PASSWORD: PASSWORD });
-    await expect(service.ensureDefaultSuperAdmin()).resolves.toBe('repaired');
+    const service = build({ ADMIN_EMAIL: EMAIL, ADMIN_PASSWORD: PASSWORD });
+    await expect(service.ensureAdmin()).resolves.toBe('repaired');
     const update = prisma.user.update.mock.calls[0][0];
     expect(update.data).toMatchObject({
       roles: [UserRole.PET_PARENT, UserRole.SUPER_ADMIN],
@@ -100,23 +96,15 @@ describe('SuperAdminBootstrapService', () => {
     expect(update.data).not.toHaveProperty('passwordHash');
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: 'super_admin.bootstrap.repair',
+        action: 'admin.bootstrap.repair',
         data: { email: EMAIL, fixed: ['role', 'suspension'] },
       }),
     );
   });
 
-  it('does not exceed the limit and never crashes startup', async () => {
-    prisma.user.findUnique.mockResolvedValue({
-      id: 'root',
-      email: EMAIL,
-      roles: [UserRole.PET_PARENT],
-      isSuspended: false,
-      deletedAt: null,
-    });
-    prisma.user.count.mockResolvedValue(3);
-    const service = build({ SUPER_ADMIN_EMAIL: EMAIL, SUPER_ADMIN_PASSWORD: PASSWORD });
-    await expect(service.ensureDefaultSuperAdmin()).resolves.toBe('failed');
-    expect(prisma.user.update).not.toHaveBeenCalled();
+  it('never crashes startup on a database error', async () => {
+    prisma.$transaction.mockRejectedValue(new Error('database is down'));
+    const service = build({ ADMIN_EMAIL: EMAIL, ADMIN_PASSWORD: PASSWORD });
+    await expect(service.ensureAdmin()).resolves.toBe('failed');
   });
 });
