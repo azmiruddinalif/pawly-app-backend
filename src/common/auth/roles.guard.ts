@@ -46,7 +46,7 @@ export class RolesGuard implements CanActivate {
         throw new AppException(
           HttpStatus.FORBIDDEN,
           'TWO_FACTOR_REQUIRED',
-          'Enter the code from your authenticator app to use admin tools',
+          'Enter your sign-in code to use admin tools',
         );
       }
     }

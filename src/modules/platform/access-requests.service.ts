@@ -177,7 +177,7 @@ export class AccessRequestsService implements OnModuleInit {
         role: roleLabel(request.requestedRole),
         reason: request.reason,
         time: formatDhaka(request.updatedAt),
-        link: `${this.panelUrl}/settings?tab=access-requests`,
+        link: `${this.panelUrl}/super-admin#access-requests`,
       };
       for (const to of recipients) {
         try {

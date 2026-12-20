@@ -122,7 +122,7 @@ describe('AccessRequestsService', () => {
       expect(vars).toMatchObject({
         fullName: 'Rafi <b>Ahmed</b>', // escaped by the email renderer
         role: 'Support',
-        link: `${PANEL}/settings?tab=access-requests`,
+        link: `${PANEL}/super-admin#access-requests`,
         time: formatDhaka(new Date('2026-12-19T12:00:00Z')),
       });
       expect(vars.time).toBe('19 Dec 2026, 6:00 pm (Asia/Dhaka)');

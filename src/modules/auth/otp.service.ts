@@ -7,7 +7,7 @@ import { type AppConfigService } from '../../config/environment';
 import { REDIS_CLIENT } from '../../infrastructure/cache/redis.module';
 
 export type OtpPurpose =
-  'register' | 'password-reset' | 'phone-login' | 'phone-verify' | 'account-delete';
+  'register' | 'password-reset' | 'phone-login' | 'phone-verify' | 'account-delete' | 'admin-2fa';
 
 export interface IssuedOtp {
   code: string;
