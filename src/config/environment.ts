@@ -77,6 +77,8 @@ export enum MailTransport {
   /** Writes outgoing mail to the application log. Development only. */
   Log = 'log',
   Smtp = 'smtp',
+  /** Mailtrap Email Sending HTTP API (MAILTRAP_API_TOKEN); delivers to real inboxes. */
+  Mailtrap = 'mailtrap',
 }
 
 export class EnvironmentVariables {
@@ -231,6 +233,15 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   SMTP_PASSWORD?: string;
+
+  /** Mailtrap Email Sending API token, for MAIL_TRANSPORT=mailtrap. */
+  @IsOptional()
+  @IsString()
+  MAILTRAP_API_TOKEN?: string;
+
+  @IsString()
+  @Matches(/^https:\/\/[^\s]+$/, { message: 'MAILTRAP_API_URL must be an https URL' })
+  MAILTRAP_API_URL: string = 'https://send.api.mailtrap.io/api/send';
 
   // ─── Product ───────────────────────────────────────────────────────────────
 
@@ -500,6 +511,9 @@ function crossFieldErrors(environment: EnvironmentVariables): string[] {
   }
   if (environment.MAIL_TRANSPORT === MailTransport.Smtp && !environment.SMTP_HOST) {
     errors.push('  - SMTP_HOST: required when MAIL_TRANSPORT is "smtp"');
+  }
+  if (environment.MAIL_TRANSPORT === MailTransport.Mailtrap && !environment.MAILTRAP_API_TOKEN) {
+    errors.push('  - MAILTRAP_API_TOKEN: required when MAIL_TRANSPORT is "mailtrap"');
   }
   if (environment.NODE_ENV === NodeEnvironment.Production && environment.PAYMENT_MOCK_ENABLED) {
     errors.push('  - PAYMENT_MOCK_ENABLED: must be false in production');
