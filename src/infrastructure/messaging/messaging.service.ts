@@ -92,6 +92,7 @@ export class MessagingService {
         subject: rendered.subject,
         text: rendered.text,
         html: rendered.html,
+        attachments: rendered.attachments,
       });
       await this.prisma.outboundMessage.update({
         where: { id: record.id },

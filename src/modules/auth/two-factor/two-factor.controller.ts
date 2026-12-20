@@ -9,6 +9,7 @@ import { ApiEnvelopedResponse, ApiErrorResponse } from '../../../common/swagger/
 import {
   TwoFactorBackupCodesDto,
   TwoFactorCodeDto,
+  TwoFactorEmailSentDto,
   TwoFactorEnabledDto,
   TwoFactorSetupDto,
   TwoFactorStatusDto,
@@ -31,7 +32,8 @@ export class TwoFactorController {
     summary: 'Two-step verification status of the signed-in account',
     description:
       'Call after password sign-in. Staff with `enabled: false` set it up (`/setup`, `/enable`); ' +
-      'with `enabled: true` and `verified: false` they enter a code (`/verify`).',
+      'with `enabled: true` and `verified: false` they enter a code (`/verify`). ' +
+      'Or, with nothing to set up, `POST /email` sends a code and `/verify` takes it as `emailCode`.',
   })
   @ApiEnvelopedResponse(TwoFactorStatusDto, {
     status: HttpStatus.OK,
@@ -88,12 +90,37 @@ export class TwoFactorController {
     return this.twoFactor.enable(user, dto.code, request.ip);
   }
 
+  @Post('email')
+  @Throttle(CODE_LIMIT)
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Sign-in code sent')
+  @ApiOperation({
+    summary: 'Sign-in step 2 by email: send a 6-digit code to the account email',
+    description:
+      'Staff only. The code works for 10 minutes, once; enter it with `POST /auth/2fa/verify` as `emailCode`. ' +
+      'Another code can be asked for after the resend cooldown.',
+  })
+  @ApiEnvelopedResponse(TwoFactorEmailSentDto, {
+    status: HttpStatus.OK,
+    description: 'Code sent',
+    message: 'Sign-in code sent',
+  })
+  @ApiErrorResponse(HttpStatus.BAD_REQUEST, 'TWO_FACTOR_NO_EMAIL')
+  @ApiErrorResponse(HttpStatus.FORBIDDEN, 'TWO_FACTOR_STAFF_ONLY')
+  @ApiErrorResponse(HttpStatus.TOO_MANY_REQUESTS, 'OTP_RESEND_TOO_SOON or TWO_FACTOR_LOCKED')
+  sendEmailCode(
+    @CurrentUser() user: AuthUser,
+    @Req() request: Request,
+  ): Promise<TwoFactorEmailSentDto> {
+    return this.twoFactor.sendEmailCode(user, request.ip);
+  }
+
   @Post('verify')
   @Throttle(CODE_LIMIT)
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Code accepted')
   @ApiOperation({
-    summary: 'Sign-in step 2: enter an authenticator or backup code',
+    summary: 'Sign-in step 2: enter an authenticator, email or backup code',
     description:
       'Returns a new access token for this session that works on admin routes for 12 hours; keep the refresh token. Five wrong codes lock verification for 30 minutes.',
   })

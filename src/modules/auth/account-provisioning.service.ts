@@ -77,7 +77,7 @@ export class AccountProvisioningService {
     return created;
   }
 
-  /** A free username built from the email's local part, e.g. "alifazmiruddin_48213". */
+  /** A free username built from the email's local part, e.g. "info.pawlycare_48213". */
   async usernameFromEmail(tx: Prisma.TransactionClient, email: string): Promise<string> {
     const base = usernameBase(email);
     for (let attempt = 0; attempt < 10; attempt += 1) {

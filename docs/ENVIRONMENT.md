@@ -70,11 +70,9 @@ Pawly allows at most 3 Super admins (suspended ones count). Access requests and 
 
 | Variable | Default | Description |
 |---|---|---|
-| `MAIL_TRANSPORT` | `log` | `log` writes emails (including OTP codes) to the app log; `smtp` delivers them over SMTP; `mailtrap` delivers them through Mailtrap's Email Sending HTTP API |
+| `MAIL_TRANSPORT` | `log` | `log` writes emails (including OTP codes) to the app log; `smtp` delivers them |
 | `MAIL_FROM` | `Pawly <no-reply@pawly.app>` | Sender |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASSWORD` | — | SMTP settings; host required for `smtp` |
-| `MAILTRAP_API_TOKEN` | — | Mailtrap API token (Domain Admin on the sending domain); required for `mailtrap` |
-| `MAILTRAP_API_URL` | `https://send.api.mailtrap.io/api/send` | Mailtrap send endpoint |
 
 ## Product
 
