@@ -9,8 +9,6 @@ export interface AuthUser {
   roles: UserRole[];
   /** The session passed two-step verification within the last 12 hours (admin routes need it). */
   mfa?: boolean;
-  /** Admin permissions a Super admin ticked for this person; absent = the role defaults. */
-  permissions?: string[];
 }
 
 export interface AccessTokenPayload {
@@ -20,8 +18,6 @@ export interface AccessTokenPayload {
   roles: UserRole[];
   /** Present and true when the session passed two-step verification (see TokenService). */
   mfa?: boolean;
-  /** Custom admin permissions (only when a Super admin set them). */
-  perms?: string[];
 }
 
 /** How long one two-step verification lasts: then admins enter a code again. */

@@ -1,6 +1,5 @@
 import { UserRole } from '@prisma/client';
 import { type AuthUser } from '../../../common/auth/auth-user';
-import { SuperAdminPolicy } from '../../../common/auth/super-admin.policy';
 import { type FieldCipher } from '../../../common/security/field-cipher';
 import { mockPrisma, type PrismaMock } from '../../../testing';
 import { type TokenService } from '../token.service';
@@ -64,7 +63,6 @@ describe('TwoFactorService', () => {
       tokens as unknown as TokenService,
       cipher,
       audit as never,
-      new SuperAdminPolicy({ get: () => 'root@pawly.test' } as never),
       otp as never,
       messaging as never,
     );
@@ -278,17 +276,17 @@ describe('TwoFactorService', () => {
   });
 
   describe('reset', () => {
-    it('is super admin only, never for yourself, and signs the person out', async () => {
+    it('is admin only, never for yourself, and signs the person out', async () => {
       await expect(service.reset(actor(), 'other')).rejects.toMatchObject({
-        errorCode: 'SUPER_ADMIN_ONLY',
+        errorCode: 'ADMIN_ONLY',
       });
-      const superAdmin = actor({ roles: [UserRole.SUPER_ADMIN] });
-      await expect(service.reset(superAdmin, 'admin-1')).rejects.toMatchObject({
+      const admin = actor({ roles: [UserRole.SUPER_ADMIN] });
+      await expect(service.reset(admin, 'admin-1')).rejects.toMatchObject({
         errorCode: 'CANNOT_RESET_OWN_TWO_FACTOR',
       });
 
       prisma.user.findUnique.mockResolvedValue(user({ id: 'other' }));
-      await service.reset(superAdmin, 'other');
+      await service.reset(admin, 'other');
       expect(prisma.session.updateMany).toHaveBeenCalledWith({
         where: { userId: 'other', revokedAt: null },
         data: { revokedAt: expect.any(Date) },
@@ -299,15 +297,6 @@ describe('TwoFactorService', () => {
       expect(audit.record).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'user.2fa.reset', entityId: 'other' }),
       );
-    });
-
-    it('refuses to reset the default super admin for anyone else', async () => {
-      const superAdmin = actor({ roles: [UserRole.SUPER_ADMIN] });
-      prisma.user.findUnique.mockResolvedValue(user({ id: 'root', email: 'root@pawly.test' }));
-      await expect(service.reset(superAdmin, 'root')).rejects.toMatchObject({
-        errorCode: 'PROTECTED_SUPER_ADMIN',
-      });
-      expect(prisma.twoFactorBackupCode.deleteMany).not.toHaveBeenCalled();
     });
   });
 

@@ -54,7 +54,7 @@ export class AccountProvisioningService {
 
   /**
    * Same as `createAccount` (user, household and free trial) inside the caller's transaction, for
-   * staff accounts created under the Super admin lock.
+   * the admin account created at startup under its advisory lock.
    */
   async createInTransaction(tx: Prisma.TransactionClient, account: NewAccount): Promise<User> {
     const { emailVerified, phoneVerified, ...fields } = account;

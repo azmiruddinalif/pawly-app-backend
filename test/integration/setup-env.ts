@@ -17,6 +17,5 @@ process.env.NOTIFICATION_SCHEDULER_ENABLED = 'false';
 process.env.MAIL_TRANSPORT = 'log';
 process.env.THROTTLE_LIMIT = '10000';
 process.env.UPLOAD_DIR = 'tmp/integration-uploads';
-// The seeded demo_superadmin plays the default Super admin; it already exists, so no password.
-process.env.SUPER_ADMIN_EMAIL = 'superadmin@pawly.test';
-process.env.ADMIN_PANEL_URL = 'https://admin.pawly.test';
+// The seeded demo_superadmin plays the admin account; it already exists, so no password.
+process.env.ADMIN_EMAIL = 'superadmin@pawly.test';

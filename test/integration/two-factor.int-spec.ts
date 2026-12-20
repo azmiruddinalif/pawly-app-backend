@@ -92,7 +92,7 @@ describe('Two-step verification (integration)', () => {
       .send({ backupCode: backupCodes[0] })
       .expect(400);
 
-    // Lost phone: a super admin resets it, which also ends every session.
+    // Lost phone: the admin resets it, which also ends every session.
     const finance = await ctx.prisma.user.findUniqueOrThrow({
       where: { username: 'demo_finance' },
     });
