@@ -77,6 +77,8 @@ export enum MailTransport {
   /** Writes outgoing mail to the application log. Development only. */
   Log = 'log',
   Smtp = 'smtp',
+  /** Brevo transactional email HTTP API (BREVO_API_KEY); delivers to real inboxes, no SMTP. */
+  Brevo = 'brevo',
 }
 
 export class EnvironmentVariables {
@@ -226,6 +228,15 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   SMTP_PASSWORD?: string;
+
+  /** Brevo API key, for MAIL_TRANSPORT=brevo. */
+  @IsOptional()
+  @IsString()
+  BREVO_API_KEY?: string;
+
+  @IsString()
+  @Matches(/^https:\/\/[^\s]+$/, { message: 'BREVO_API_URL must be an https URL' })
+  BREVO_API_URL: string = 'https://api.brevo.com/v3/smtp/email';
 
   // ─── Product ───────────────────────────────────────────────────────────────
 
@@ -495,6 +506,9 @@ function crossFieldErrors(environment: EnvironmentVariables): string[] {
   }
   if (environment.MAIL_TRANSPORT === MailTransport.Smtp && !environment.SMTP_HOST) {
     errors.push('  - SMTP_HOST: required when MAIL_TRANSPORT is "smtp"');
+  }
+  if (environment.MAIL_TRANSPORT === MailTransport.Brevo && !environment.BREVO_API_KEY) {
+    errors.push('  - BREVO_API_KEY: required when MAIL_TRANSPORT is "brevo"');
   }
   if (environment.NODE_ENV === NodeEnvironment.Production && environment.PAYMENT_MOCK_ENABLED) {
     errors.push('  - PAYMENT_MOCK_ENABLED: must be false in production');
