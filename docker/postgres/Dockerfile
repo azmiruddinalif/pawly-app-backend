@@ -1,5 +1,5 @@
 # Pawly database: PostgreSQL 17 with PostGIS (vet map search uses geography columns).
-FROM postgis/postgis:17-3.6-alpine
+FROM postgis/postgis:17-3.7-alpine
 
 # Scripts here run once, when the data volume is empty.
 COPY initdb/ /docker-entrypoint-initdb.d/
