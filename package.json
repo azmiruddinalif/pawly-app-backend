@@ -8,9 +8,13 @@
     "node": ">=22"
   },
   "scripts": {
+    "prebuild": "node scripts/repo-guard.mjs",
     "build": "nest build",
+    "prestart": "node scripts/repo-guard.mjs",
     "start": "nest start",
+    "prestart:dev": "node scripts/repo-guard.mjs",
     "start:dev": "nest start --watch",
+    "prestart:debug": "node scripts/repo-guard.mjs",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"prisma/**/*.ts\"",
